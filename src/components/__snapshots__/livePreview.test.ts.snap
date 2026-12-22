@@ -1,0 +1,667 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reveals the same Markdown as before for a cursor in each line 1`] = `
+{
+  "1 end: ---": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "1 middle: ---": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "1 start: ---": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "10 start: ": [],
+  "11 end: Text with **bold**, *italic*, ***both***, ~~gone~~, ==marked== and \`code\`.": [],
+  "11 middle: Text with **bold**, *italic*, ***both***, ~~gone~~, ==marked== and \`code\`.": [
+    "<div class="cm-line">Text with <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><span>italic</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <span class="cm-live-emphasis"><span class="cm-live-syntax"><span>*</span></span><span class="cm-live-strong"><span class="cm-live-syntax"><span>**</span></span><span>both</span><span class="cm-live-syntax"><span>**</span></span></span><span class="cm-live-syntax"><span>*</span></span></span>, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strike"><span>gone</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><mark>marked</mark></span><img class="cm-widgetBuffer" aria-hidden="true"> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-code"><span>code</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">.</div>",
+  ],
+  "11 start: Text with **bold**, *italic*, ***both***, ~~gone~~, ==marked== and \`code\`.": [],
+  "12 end: A [[Note|wiki link]], a #tag, a [site](https://example.com "title"),": [],
+  "12 middle: A [[Note|wiki link]], a #tag, a [site](https://example.com "title"),": [
+    "<div class="cm-line">A <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><a class="internal-link" data-link="Note" tabindex="0" role="link">wiki link</a></span><img class="cm-widgetBuffer" aria-hidden="true">, a <span class="cm-live-tag" data-tag="tag" title="⌘/Ctrl-click to search for this tag">#tag</span>, a <span class="cm-live-syntax"><span>[</span></span><span class="cm-live-link external-link" data-live-href="https://example.com" title="⌘/Ctrl-click to open link"><span>site</span></span><span class="cm-live-syntax"><span>]</span><span>(</span><span>https://example.com</span><span> "title"</span><span>)</span></span>,</div>",
+  ],
+  "12 start: A [[Note|wiki link]], a #tag, a [site](https://example.com "title"),": [],
+  "13 end: a [note](Other%20note.md), [sic], \\*escaped\\* and $x^2$.": [],
+  "13 middle: a [note](Other%20note.md), [sic], \\*escaped\\* and $x^2$.": [
+    "<div class="cm-line">a <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-link internal-link" data-link="./Other note.md" data-rendered=""><span>note</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <span class="cm-matchingBracket"><span>[</span></span><span>sic</span><span class="cm-matchingBracket"><span>]</span></span>, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">*escaped<img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">* and <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">x^2</span></span><img class="cm-widgetBuffer" aria-hidden="true">.</div>",
+  ],
+  "13 start: a [note](Other%20note.md), [sic], \\*escaped\\* and $x^2$.": [],
+  "14 start: ": [],
+  "15 end: - plain item": [],
+  "15 middle: - plain item": [],
+  "15 start: - plain item": [
+    "<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>-</span></span> plain item</div>",
+  ],
+  "16 end: - item with $a_1$ and **bold**": [
+    "<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> item with <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">a_1</span></span><img class="cm-widgetBuffer" aria-hidden="true"> and <span class="cm-live-strong"><span class="cm-live-syntax"><span>**</span></span><span>bold</span><span class="cm-live-syntax"><span>**</span></span></span></div>",
+  ],
+  "16 middle: - item with $a_1$ and **bold**": [
+    "<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> item with <span class="cm-live-syntax">$a_1$</span> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "16 start: - item with $a_1$ and **bold**": [
+    "<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>-</span></span> item with <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">a_1</span></span><img class="cm-widgetBuffer" aria-hidden="true"> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "17 end:   - nested *item*": [
+    "<div class="cm-line cm-live-list">  <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> nested <span class="cm-live-emphasis"><span class="cm-live-syntax"><span>*</span></span><span>item</span><span class="cm-live-syntax"><span>*</span></span></span></div>",
+  ],
+  "17 middle:   - nested *item*": [],
+  "17 start:   - nested *item*": [],
+  "18 end: - [ ] open task": [],
+  "18 middle: - [ ] open task": [],
+  "18 start: - [ ] open task": [
+    "<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>-</span></span> <img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task complete"><img class="cm-widgetBuffer" aria-hidden="true"> open task</div>",
+  ],
+  "19 end: - [x] done task": [],
+  "19 middle: - [x] done task": [],
+  "19 start: - [x] done task": [
+    "<div class="cm-line cm-live-list cm-live-task-checked"><span class="cm-live-syntax"><span>-</span></span> <img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task incomplete"><img class="cm-widgetBuffer" aria-hidden="true"> done task</div>",
+  ],
+  "2 end: title: Test": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "2 middle: title: Test": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "2 start: title: Test": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "20 end: 1. [ ] numbered task": [],
+  "20 middle: 1. [ ] numbered task": [],
+  "20 start: 1. [ ] numbered task": [],
+  "21 end: 2. second": [],
+  "21 middle: 2. second": [],
+  "21 start: 2. second": [],
+  "22 start: ": [],
+  "23 end: > A quote with **bold**": [
+    "<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> A quote with </span><span class="cm-live-strong"><span class="cm-live-syntax"><span>**</span></span><span>bold</span><span class="cm-live-syntax"><span>**</span></span></span></div>",
+  ],
+  "23 middle: > A quote with **bold**": [
+    "<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> A quote with </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "23 start: > A quote with **bold**": [
+    "<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> A quote with </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "24 end: > and a second line": [
+    "<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> and a second line</span></div>",
+  ],
+  "24 middle: > and a second line": [
+    "<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> and a second line</span></div>",
+  ],
+  "24 start: > and a second line": [
+    "<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> and a second line</span></div>",
+  ],
+  "25 start: ": [],
+  "26 end: > [!tip] Callout": [
+    "<div class="cm-line"><span>&gt;</span><span> </span><span>[</span><span>!tip</span><span>]</span><span> Callout</span></div>",
+    "<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>",
+  ],
+  "26 middle: > [!tip] Callout": [
+    "<div class="cm-line"><span>&gt;</span><span> </span><span class="cm-matchingBracket"><span>[</span></span><span>!tip</span><span class="cm-matchingBracket"><span>]</span></span><span> Callout</span></div>",
+    "<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>",
+  ],
+  "26 start: > [!tip] Callout": [
+    "<div class="cm-line"><span>&gt;</span><span> </span><span>[</span><span>!tip</span><span>]</span><span> Callout</span></div>",
+    "<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>",
+  ],
+  "27 end: > with **text**": [
+    "<div class="cm-line"><span>&gt;</span><span> </span><span>[</span><span>!tip</span><span>]</span><span> Callout</span></div>",
+    "<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>",
+  ],
+  "27 middle: > with **text**": [
+    "<div class="cm-line"><span>&gt;</span><span> </span><span>[</span><span>!tip</span><span>]</span><span> Callout</span></div>",
+    "<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>",
+  ],
+  "27 start: > with **text**": [
+    "<div class="cm-line"><span>&gt;</span><span> </span><span>[</span><span>!tip</span><span>]</span><span> Callout</span></div>",
+    "<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>",
+  ],
+  "28 start: ": [],
+  "29 end: $$": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "29 middle: $$": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "29 start: $$": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "3 end: tags: [one, two]": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span class="cm-matchingBracket"><span>[</span></span><span>one, two</span><span class="cm-matchingBracket"><span>]</span></span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "3 middle: tags: [one, two]": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "3 start: tags: [one, two]": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "30 end: E = mc^2": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "30 middle: E = mc^2": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "30 start: E = mc^2": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "31 end: $$": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "31 middle: $$": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "31 start: $$": [
+    "<div class="cm-line">$$</div>",
+    "<div class="cm-line">E = mc^2</div>",
+    "<div class="cm-line">$$</div>",
+  ],
+  "32 start: ": [],
+  "33 end: ![Picture](picture.png)": [
+    "<div class="cm-line"><span>![</span><span>Picture</span><span>]</span><span class="cm-matchingBracket"><span>(</span></span><span>picture.png</span><span class="cm-matchingBracket"><span>)</span></span></div>",
+  ],
+  "33 middle: ![Picture](picture.png)": [
+    "<div class="cm-line"><span>![</span><span>Picture</span><span>]</span><span class="cm-matchingBracket"><span>(</span></span><span>picture.png</span><span class="cm-matchingBracket"><span>)</span></span></div>",
+  ],
+  "33 start: ![Picture](picture.png)": [
+    "<div class="cm-line"><span>![</span><span>Picture</span><span>]</span><span>(</span><span>picture.png</span><span>)</span></div>",
+  ],
+  "34 start: ": [],
+  "35 end: Text above": [],
+  "35 middle: Text above": [],
+  "35 start: Text above": [],
+  "36 end: ![Between](two.png)": [
+    "<div class="cm-line"><span>![</span><span>Between</span><span>]</span><span class="cm-matchingBracket"><span>(</span></span><span>two.png</span><span class="cm-matchingBracket"><span>)</span></span></div>",
+  ],
+  "36 middle: ![Between](two.png)": [
+    "<div class="cm-line"><span>!</span><span class="cm-matchingBracket"><span>[</span></span><span>Between</span><span class="cm-matchingBracket"><span>]</span></span><span>(</span><span>two.png</span><span>)</span></div>",
+  ],
+  "36 start: ![Between](two.png)": [
+    "<div class="cm-line"><span>![</span><span>Between</span><span>]</span><span>(</span><span>two.png</span><span>)</span></div>",
+  ],
+  "37 end: text below": [],
+  "37 middle: text below": [],
+  "37 start: text below": [],
+  "38 start: ": [],
+  "39 end: \`\`\`js": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "39 middle: \`\`\`js": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "39 start: \`\`\`js": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "4 end: ---": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "4 middle: ---": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "4 start: ---": [
+    "<div class="cm-line cm-property-line">---</div>",
+    "<div class="cm-line cm-property-line"><span>title: Test</span></div>",
+    "<div class="cm-line cm-property-line"><span>tags: </span><span>[</span><span>one, two</span><span>]</span></div>",
+    "<div class="cm-line cm-property-line"><span>---</span></div>",
+  ],
+  "40 end: const code = "**not bold**";": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "40 middle: const code = "**not bold**";": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "40 start: const code = "**not bold**";": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "41 end: \`\`\`": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "41 middle: \`\`\`": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "41 start: \`\`\`": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start"><span>\`\`\`</span>js</div>",
+    "<div class="cm-line cm-live-codeblock"><span>const code = "**not bold**";</span></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end"><span>\`\`\`</span></div>",
+  ],
+  "42 start: ": [],
+  "43 end: - list with code": [],
+  "43 middle: - list with code": [],
+  "43 start: - list with code": [
+    "<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>-</span></span> list with code</div>",
+  ],
+  "44 end:   \`\`\`": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start">  \`\`\`</div>",
+    "<div class="cm-gap" style="height: 154px;"></div>",
+  ],
+  "44 middle:   \`\`\`": [
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-start">  \`\`\`</div>",
+    "<div class="cm-gap" style="height: 154px;"></div>",
+  ],
+  "44 start:   \`\`\`": [],
+  "45 end:   inside": [
+    "<div class="cm-gap" style="height: 14px;"></div>",
+    "<div class="cm-line cm-live-codeblock">  inside</div>",
+  ],
+  "45 middle:   inside": [
+    "<div class="cm-gap" style="height: 14px;"></div>",
+    "<div class="cm-line cm-live-codeblock">  inside</div>",
+  ],
+  "45 start:   inside": [
+    "<div class="cm-gap" style="height: 14px;"></div>",
+    "<div class="cm-line cm-live-codeblock">  inside</div>",
+  ],
+  "46 end:   \`\`\`": [
+    "<div class="cm-gap" style="height: 28px;"></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end">  \`\`\`</div>",
+    "<div class="cm-gap" style="height: 126px;"></div>",
+  ],
+  "46 middle:   \`\`\`": [
+    "<div class="cm-gap" style="height: 28px;"></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end">  \`\`\`</div>",
+    "<div class="cm-gap" style="height: 126px;"></div>",
+  ],
+  "46 start:   \`\`\`": [
+    "<div class="cm-gap" style="height: 28px;"></div>",
+    "<div class="cm-line cm-live-codeblock cm-live-fence cm-live-codeblock-end">  \`\`\`</div>",
+    "<div class="cm-gap" style="height: 126px;"></div>",
+  ],
+  "47 start: ": [
+    "<div class="cm-gap" style="height: 14px;"></div>",
+    "<div class="cm-gap" style="height: 112px;"></div>",
+  ],
+  "48 end:     indented code": [
+    "<div class="cm-gap" style="height: 28px;"></div>",
+    "<div class="cm-line">    indented code</div>",
+    "<div class="cm-gap" style="height: 98px;"></div>",
+  ],
+  "48 middle:     indented code": [
+    "<div class="cm-gap" style="height: 28px;"></div>",
+    "<div class="cm-line">    indented code</div>",
+    "<div class="cm-gap" style="height: 98px;"></div>",
+  ],
+  "48 start:     indented code": [
+    "<div class="cm-gap" style="height: 28px;"></div>",
+    "<div class="cm-line">    indented code</div>",
+    "<div class="cm-gap" style="height: 98px;"></div>",
+  ],
+  "49 start: ": [
+    "<div class="cm-gap" style="height: 42px;"></div>",
+    "<div class="cm-gap" style="height: 84px;"></div>",
+  ],
+  "5 start: ": [],
+  "50 end: | A | B |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "50 middle: | A | B |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "50 start: | A | B |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "51 end: | --- | ---: |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "51 middle: | --- | ---: |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "51 start: | --- | ---: |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "52 end: | **1** | [[Link]] |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "52 middle: | **1** | [[Link]] |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "52 start: | **1** | [[Link]] |": [
+    "<div class="cm-gap" style="height: 56px;"></div>",
+    "<div class="cm-live-rendered-block cm-live-table markdown-body"><div class="table-frame"><div class="table-scroll" tabindex="0" role="region" aria-label="Markdown table"><table>
+<thead>
+<tr>
+<th scope="col">A</th>
+<th align="right" scope="col">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td align="right"><a class="internal-link" data-link="Link" tabindex="0" role="link">Link</a></td>
+</tr>
+</tbody></table></div>
+<button class="table-add table-add-column" aria-label="Add column" title="Add column" tabindex="-1">+</button><button class="table-add table-add-row" aria-label="Add row" title="Add row" tabindex="-1">+</button></div></div>",
+    "<div class="cm-gap" style="height: 70px;"></div>",
+  ],
+  "53 start: ": [
+    "<div class="cm-gap" style="height: 70px;"></div>",
+    "<div class="cm-gap" style="height: 56px;"></div>",
+  ],
+  "54 end: * * *": [
+    "<div class="cm-gap" style="height: 84px;"></div>",
+    "<div class="cm-line">* * *</div>",
+    "<div class="cm-gap" style="height: 42px;"></div>",
+  ],
+  "54 middle: * * *": [
+    "<div class="cm-gap" style="height: 84px;"></div>",
+    "<div class="cm-line">* * *</div>",
+    "<div class="cm-gap" style="height: 42px;"></div>",
+  ],
+  "54 start: * * *": [
+    "<div class="cm-gap" style="height: 84px;"></div>",
+    "<div class="cm-line">* * *</div>",
+    "<div class="cm-gap" style="height: 42px;"></div>",
+  ],
+  "55 start: ": [
+    "<div class="cm-gap" style="height: 98px;"></div>",
+    "<div class="cm-gap" style="height: 28px;"></div>",
+  ],
+  "56 end: The [[end]] of the *note*": [
+    "<div class="cm-gap" style="height: 112px;"></div>",
+    "<div class="cm-line">The <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><a class="internal-link" data-link="end" tabindex="0" role="link">end</a></span><img class="cm-widgetBuffer" aria-hidden="true"> of the <span class="cm-live-emphasis"><span class="cm-live-syntax">*</span>note<span class="cm-live-syntax">*</span></span></div>",
+  ],
+  "56 middle: The [[end]] of the *note*": [
+    "<div class="cm-gap" style="height: 112px;"></div>",
+    "<div class="cm-line">The <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><a class="internal-link" data-link="end" tabindex="0" role="link">end</a></span><img class="cm-widgetBuffer" aria-hidden="true"> of the <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis">note</span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "56 start: The [[end]] of the *note*": [
+    "<div class="cm-gap" style="height: 112px;"></div>",
+    "<div class="cm-line">The <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><a class="internal-link" data-link="end" tabindex="0" role="link">end</a></span><img class="cm-widgetBuffer" aria-hidden="true"> of the <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis">note</span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "57 start: ": [
+    "<div class="cm-gap" style="height: 126px;"></div>",
+  ],
+  "6 end: # Heading **bold**": [
+    "<div class="cm-line cm-live-heading cm-live-h1"><span class="cm-live-syntax"><span>#</span></span><span> Heading </span><span class="cm-live-strong"><span class="cm-live-syntax"><span>**</span></span><span>bold</span><span class="cm-live-syntax"><span>**</span></span></span></div>",
+  ],
+  "6 middle: # Heading **bold**": [
+    "<div class="cm-line cm-live-heading cm-live-h1"><span class="cm-live-syntax"><span>#</span></span><span> Heading </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "6 start: # Heading **bold**": [
+    "<div class="cm-line cm-live-heading cm-live-h1"><span class="cm-live-syntax"><span>#</span></span><span> Heading </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>",
+  ],
+  "7 start: ": [],
+  "8 end: Setext heading": [
+    "<div class="cm-line"><span class="cm-live-syntax"><span>===</span></span></div>",
+  ],
+  "8 middle: Setext heading": [
+    "<div class="cm-line"><span class="cm-live-syntax"><span>===</span></span></div>",
+  ],
+  "8 start: Setext heading": [
+    "<div class="cm-line"><span class="cm-live-syntax"><span>===</span></span></div>",
+  ],
+  "9 end: ===": [
+    "<div class="cm-line"><span class="cm-live-syntax"><span>===</span></span></div>",
+  ],
+  "9 middle: ===": [
+    "<div class="cm-line"><span class="cm-live-syntax"><span>===</span></span></div>",
+  ],
+  "9 start: ===": [
+    "<div class="cm-line"><span class="cm-live-syntax"><span>===</span></span></div>",
+  ],
+}
+`;
+
+exports[`reveals the same Markdown as before for a selection 1`] = `
+"<div class="cm-live-rendered-block cm-live-properties markdown-body" tabindex="0" role="group" aria-label="Properties. Activate to edit Markdown." title="Click to edit Markdown"><section class="properties" aria-label="Properties"><dl><dt>title</dt><dd><span>Test</span> </dd><dt>tags</dt><dd><a class="tag" data-tag="one" tabindex="0" role="link">one</a> <a class="tag" data-tag="two" tabindex="0" role="link">two</a> </dd></dl></section></div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-heading cm-live-h1"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span>Heading </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-heading cm-live-h1"><span>Setext heading</span></div>
+<div></div>
+<div class="cm-line"><br></div>
+<div class="cm-line">Text with <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><span>italic</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>both</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strike"><span>gone</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><mark>marked</mark></span><img class="cm-widgetBuffer" aria-hidden="true"> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-code"><span>code</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">.</div>
+<div class="cm-line">A <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><a class="internal-link" data-link="Note" tabindex="0" role="link">wiki link</a></span><img class="cm-widgetBuffer" aria-hidden="true">, a <span class="cm-live-tag" data-tag="tag" title="⌘/Ctrl-click to search for this tag">#tag</span>, a <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-link external-link" data-live-href="https://example.com" data-rendered=""><span>site</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">,</div>
+<div class="cm-line">a <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-link internal-link" data-link="./Other note.md" data-rendered=""><span>note</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <span>[</span><span>sic</span><span>]</span>, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">*escaped<img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">* and <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">x^2</span></span><img class="cm-widgetBuffer" aria-hidden="true">.</div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> plain item</div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> item with <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">a_1</span></span><img class="cm-widgetBuffer" aria-hidden="true"> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line cm-live-list">  <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> nested <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><span>item</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task complete"><img class="cm-widgetBuffer" aria-hidden="true"> open task</div>
+<div class="cm-line cm-live-list cm-live-task-checked"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task incomplete"><img class="cm-widgetBuffer" aria-hidden="true"> done task</div>
+<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>1.</span></span> <img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task complete"><img class="cm-widgetBuffer" aria-hidden="true"> numbered task</div>
+<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>2.</span></span> second</div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> A quote with </span><span class="cm-live-strong"><span class="cm-live-syntax"><span>**</span></span><span>bold</span><span class="cm-live-syntax"><span>**</span></span></span></div>
+<div class="cm-line cm-live-quote"><span class="cm-live-syntax"><span>&gt;</span></span><span> and a second line</span></div>
+<div class="cm-line"><br></div>
+<div class="cm-line"><span>&gt;</span><span> </span><span>[</span><span>!tip</span><span>]</span><span> Callout</span></div>
+<div class="cm-line"><span>&gt;</span><span> with </span><span>**</span><span>text</span><span>**</span></div>
+<div class="cm-line"><br></div>
+<div class="cm-line">$$</div>
+<div class="cm-line">E = mc^2</div>
+<div class="cm-line">$$</div>
+<div class="cm-line"><br></div>
+<div class="cm-live-rendered-block cm-live-image markdown-body" tabindex="0" role="group" aria-label="Image. Activate to edit Markdown." title="Click to edit Markdown"><p><img alt="Picture" data-image="./picture.png"></p>
+</div>
+<div class="cm-line"><br></div>
+<div class="cm-line">Text above</div>
+<div class="cm-live-rendered-block cm-live-image markdown-body" tabindex="0" role="group" aria-label="Image. Activate to edit Markdown." title="Click to edit Markdown"><p><img alt="Between" data-image="./two.png"></p>
+</div>
+<div class="cm-line">text below</div>
+<div class="cm-line"><br></div>
+<div></div>
+<div class="cm-line cm-live-codeblock cm-live-codeblock-start cm-live-codeblock-end"><span>const code = "**not bold**";</span></div>
+<div></div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> list with code</div>
+<div class="cm-gap" style="height: 140px;"></div>"
+`;
+
+exports[`shows a note with every kind of formatting as before 1`] = `
+"<div class="cm-live-rendered-block cm-live-properties markdown-body" tabindex="0" role="group" aria-label="Properties. Activate to edit Markdown." title="Click to edit Markdown"><section class="properties" aria-label="Properties"><dl><dt>title</dt><dd><span>Test</span> </dd><dt>tags</dt><dd><a class="tag" data-tag="one" tabindex="0" role="link">one</a> <a class="tag" data-tag="two" tabindex="0" role="link">two</a> </dd></dl></section></div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-heading cm-live-h1"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span>Heading </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-heading cm-live-h1"><span>Setext heading</span></div>
+<div></div>
+<div class="cm-line"><br></div>
+<div class="cm-line">Text with <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><span>italic</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>both</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strike"><span>gone</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><mark>marked</mark></span><img class="cm-widgetBuffer" aria-hidden="true"> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-code"><span>code</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">.</div>
+<div class="cm-line">A <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><a class="internal-link" data-link="Note" tabindex="0" role="link">wiki link</a></span><img class="cm-widgetBuffer" aria-hidden="true">, a <span class="cm-live-tag" data-tag="tag" title="⌘/Ctrl-click to search for this tag">#tag</span>, a <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-link external-link" data-live-href="https://example.com" data-rendered=""><span>site</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">,</div>
+<div class="cm-line">a <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-link internal-link" data-link="./Other note.md" data-rendered=""><span>note</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">, <span>[</span><span>sic</span><span>]</span>, <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">*escaped<img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true">* and <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">x^2</span></span><img class="cm-widgetBuffer" aria-hidden="true">.</div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> plain item</div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> item with <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-rendered-inline"><span class="rendered-math">a_1</span></span><img class="cm-widgetBuffer" aria-hidden="true"> and <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line cm-live-list">  <img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> nested <img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-emphasis"><span>item</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task complete"><img class="cm-widgetBuffer" aria-hidden="true"> open task</div>
+<div class="cm-line cm-live-list cm-live-task-checked"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task incomplete"><img class="cm-widgetBuffer" aria-hidden="true"> done task</div>
+<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>1.</span></span> <img class="cm-widgetBuffer" aria-hidden="true"><input type="checkbox" class="cm-live-checkbox" aria-label="Mark task complete"><img class="cm-widgetBuffer" aria-hidden="true"> numbered task</div>
+<div class="cm-line cm-live-list"><span class="cm-live-syntax"><span>2.</span></span> second</div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-quote"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span>A quote with </span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-strong"><span>bold</span></span><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"></div>
+<div class="cm-line cm-live-quote"><img class="cm-widgetBuffer" aria-hidden="true"><span></span><img class="cm-widgetBuffer" aria-hidden="true"><span>and a second line</span></div>
+<div class="cm-line"><br></div>
+<div class="cm-live-rendered-block cm-live-callout markdown-body" tabindex="0" role="group" aria-label="Callout. Activate to edit Markdown." title="Click to edit Markdown"><aside class="callout callout-tip" data-callout="tip"><div class="callout-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path></svg><span>Callout</span></div><div class="callout-body"><p>with <strong>text</strong></p>
+</div></aside></div>
+<div class="cm-line"><br></div>
+<div class="cm-live-rendered-block cm-live-math markdown-body" tabindex="0" role="group" aria-label="Math. Activate to edit Markdown." title="Click to edit Markdown"><div class="rendered-math">E = mc^2</div></div>
+<div class="cm-line"><br></div>
+<div class="cm-live-rendered-block cm-live-image markdown-body" tabindex="0" role="group" aria-label="Image. Activate to edit Markdown." title="Click to edit Markdown"><p><img alt="Picture" data-image="./picture.png"></p>
+</div>
+<div class="cm-line"><br></div>
+<div class="cm-line">Text above</div>
+<div class="cm-live-rendered-block cm-live-image markdown-body" tabindex="0" role="group" aria-label="Image. Activate to edit Markdown." title="Click to edit Markdown"><p><img alt="Between" data-image="./two.png"></p>
+</div>
+<div class="cm-line">text below</div>
+<div class="cm-line"><br></div>
+<div></div>
+<div class="cm-line cm-live-codeblock cm-live-codeblock-start cm-live-codeblock-end"><span>const code = "**not bold**";</span></div>
+<div></div>
+<div class="cm-line"><br></div>
+<div class="cm-line cm-live-list"><img class="cm-widgetBuffer" aria-hidden="true"><span class="cm-live-bullet" aria-hidden="true">•</span><img class="cm-widgetBuffer" aria-hidden="true"> list with code</div>
+<div class="cm-gap" style="height: 140px;"></div>"
+`;

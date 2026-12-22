@@ -107,6 +107,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
+To measure how fast the editor reacts in long notes, run `npm run dev` and open <http://localhost:1420/scripts/live-speed.html> in Safari.
+
 ## Build a desktop bundle
 
 ```bash

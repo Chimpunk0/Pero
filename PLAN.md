@@ -336,10 +336,47 @@ Left out on purpose, to stay lightweight: plugins, community themes, graph view,
 
 Possible next steps, one at a time:
 
-- [ ] Make Live mode faster in very long notes. It looks at the whole note after every key press, which is quick up to about 100 KB and takes around 0.15 seconds at 1 MB. Source mode is always fast.
+- [ ] Make Live mode fast in very long notes. See [the plan below](#fast-live-mode--planned).
 - [ ] Restore cursor and scroll positions after a restart.
 - [ ] Line-spacing and line-number preferences.
 - [ ] Adjustable split divider and synchronized scrolling.
 - [ ] A daily note command that uses the vault's own daily note folder.
 - [ ] A `pero://` address, so Obsidian can open a note in Pero.
 - [ ] Signing and notarizing the macOS app.
+
+## Fast Live mode — planned
+
+**The problem.** Live mode goes through the whole note after every key press and every cursor move, to decide what to hide and what to draw. The work grows with the note, although only one screen of it is visible.
+
+Measured in WebKit with the cursor at the end of the note, with `scripts/live-speed.html` (December 2026, development build). Milliseconds for moving the cursor / typing a letter:
+
+| Note   | Source |      Live |
+| :----- | -----: | --------: |
+| 30 KB  |  2 / 3 |     6 / 7 |
+| 100 KB |  1 / 5 |   12 / 16 |
+| 300 KB |  1 / 7 |   37 / 44 |
+| 1 MB   | 1 / 22 | 132 / 171 |
+
+**The goal.** At most 16 ms (one frame on the screen) at 300 KB, and at most 40 ms at 1 MB, where even Source mode needs 22 ms for a letter. Nothing looks or behaves differently.
+
+**The idea.** Split the work in two, because CodeMirror treats the two kinds differently:
+
+- **Inside a line:** bold, links, tags, bullets, checkboxes, formulas, heading and quote styles. CodeMirror only needs these for the visible part. A `ViewPlugin` can draw them for `view.visibleRanges`.
+- **Whole blocks:** tables, pictures, callouts, `$$` formulas, properties, rules, and hidden code fences. They change the height of the note, so CodeMirror has to know all of them, visible or not. They stay in a `StateField`.
+
+**Steps.** Each one is finished, tested, and committed before the next.
+
+1. **Safety net (done).** Turn the speed measurement into a script in `scripts/`. Add tests that record what Live mode shows for a note with every kind of formatting, with the cursor in different places. They have to pass unchanged after each step.
+2. **Split by kind.** Move the code of `livePreview.ts` into `liveWidgets.ts` (what is drawn), `liveInline.ts` (the visible part), and `liveBlocks.ts` (the blocks), without changing the rules. This brings most of the gain.
+3. **Skip unneeded work when the cursor moves.** Keep the list of blocks, and only change it when the cursor enters or leaves a block.
+4. **Measure, then decide.** Stop here if the goal is met.
+5. **Only if needed: remember blocks while typing.** The parser seems to reuse the parts of its tree that did not change. If a test confirms this, the blocks found in each part can be remembered with it (in a `WeakMap`), so only the edited part is searched again.
+
+**What could go wrong.**
+
+- A `ViewPlugin` must never hide a line break, or CodeMirror reports an error. A link with its title on the next line does that today. Such links need to be hidden line by line, with a test.
+- Typing three backticks turns everything below into code. The blocks far below have to follow, so step 5 must not guess which part changed.
+- The parser finishes long notes in the background. Both parts have to update when it does, and while scrolling.
+- Tables keep their own state while a cell is edited. Their code stays as it is and is tested again after each step.
+
+**Not part of this:** changing how anything looks, new formatting, and the Preview and Split modes.

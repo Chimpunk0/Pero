@@ -4,22 +4,21 @@ import type { NoteContext } from "../lib/noteContext";
 import { followLink } from "../lib/noteLinks";
 
 // What Live mode draws in place of the Markdown.
+//
+// `eq` tells CodeMirror that something on the screen can stay as it is. The
+// place in the note is not part of it, because it changes with every letter
+// typed above. When it is needed, `posAtDOM` finds the current place.
 
 export class RenderedInline extends WidgetType {
   constructor(
     readonly source: string,
-    readonly from: number,
     /** Links and images depend on which other files exist. */
     readonly context: NoteContext,
   ) {
     super();
   }
   eq(other: RenderedInline) {
-    return (
-      other.source === this.source &&
-      other.from === this.from &&
-      other.context === this.context
-    );
+    return other.source === this.source && other.context === this.context;
   }
   toDOM(view: EditorView) {
     const span = document.createElement("span");
@@ -32,7 +31,7 @@ export class RenderedInline extends WidgetType {
     span.addEventListener("mousedown", (event) => event.preventDefault());
     span.addEventListener("click", (event) => {
       if (followLink(event, this.context)) return;
-      view.dispatch({ selection: { anchor: this.from + 1 } });
+      view.dispatch({ selection: { anchor: view.posAtDOM(span) + 1 } });
       view.focus();
     });
     return span;
@@ -43,15 +42,12 @@ export class RenderedInline extends WidgetType {
 }
 
 export class TaskCheckbox extends WidgetType {
-  constructor(
-    readonly checked: boolean,
-    readonly from: number,
-  ) {
+  constructor(readonly checked: boolean) {
     super();
   }
 
   eq(other: TaskCheckbox) {
-    return other.checked === this.checked && other.from === this.from;
+    return other.checked === this.checked;
   }
 
   toDOM(view: EditorView) {
@@ -67,10 +63,11 @@ export class TaskCheckbox extends WidgetType {
     checkbox.addEventListener("mousedown", (event) => event.preventDefault());
     checkbox.addEventListener("click", (event) => {
       event.stopPropagation();
+      const from = view.posAtDOM(checkbox);
       view.dispatch({
         changes: {
-          from: this.from,
-          to: this.from + 3,
+          from,
+          to: from + 3,
           insert: this.checked ? "[ ]" : "[x]",
         },
         userEvent: "input.task",
@@ -85,6 +82,9 @@ export class TaskCheckbox extends WidgetType {
 }
 
 export class Bullet extends WidgetType {
+  eq() {
+    return true;
+  }
   toDOM() {
     const bullet = document.createElement("span");
     bullet.className = "cm-live-bullet";
@@ -99,7 +99,6 @@ export type BlockKind = "rule" | "image" | "callout" | "math" | "properties";
 export class RenderedBlock extends WidgetType {
   constructor(
     readonly source: string,
-    readonly from: number,
     readonly kind: BlockKind,
     readonly context: NoteContext,
   ) {
@@ -109,7 +108,6 @@ export class RenderedBlock extends WidgetType {
   eq(other: RenderedBlock) {
     return (
       other.source === this.source &&
-      other.from === this.from &&
       other.kind === this.kind &&
       other.context === this.context
     );
@@ -134,7 +132,7 @@ export class RenderedBlock extends WidgetType {
       view.dispatch({
         selection: {
           anchor:
-            this.from +
+            view.posAtDOM(block) +
             (this.kind === "math" ? 2 : 0) +
             (this.kind === "properties" ? 4 : 0),
         },

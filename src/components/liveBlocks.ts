@@ -1,9 +1,9 @@
 import { syntaxTree } from "@codemirror/language";
 import { StateField, type EditorState } from "@codemirror/state";
-import { Decoration, EditorView } from "@codemirror/view";
+import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { noteContext } from "../lib/noteContext";
-import { editingState, selectionTouches } from "./liveState";
+import { selectionTouches } from "./liveState";
 import { RenderedBlock, type BlockKind } from "./liveWidgets";
 import { propertiesEnd } from "./noteExtensions";
 import { isTableText, TableWidget } from "./tableEditor";
@@ -96,10 +96,8 @@ function findBlocks(state: EditorState): Block[] {
       }
       if (name === "Table") {
         const start = tableStart(state, node);
-        if (start === null) return true;
-        add("table", start, to);
-        // Shown as text, a table can still contain a picture.
-        return isTableText(state, start, to);
+        if (start !== null) add("table", start, to);
+        return start === null;
       }
       if (name === "HorizontalRule" && startsLine(state, from))
         add("rule", from, to);
@@ -141,30 +139,50 @@ function draw(state: EditorState, { kind, from, to }: Block) {
   const widget =
     kind === "table"
       ? new TableWidget(source, context)
-      : new RenderedBlock(source, from, kind, context);
+      : new RenderedBlock(source, kind, context);
   return Decoration.replace({ block: true, widget }).range(from, to);
 }
 
-const drawBlocks = (state: EditorState) =>
-  Decoration.set(
-    findBlocks(state)
-      .filter((block) => !isRevealed(state, block))
-      .map((block) => draw(state, block)),
+interface LiveBlocks {
+  all: Block[];
+  /** The blocks drawn right now: all but those being edited. */
+  drawn: Block[];
+  decorations: DecorationSet;
+}
+
+function drawBlocks(
+  state: EditorState,
+  all: Block[],
+  old?: LiveBlocks,
+): LiveBlocks {
+  const drawn = all.filter((block) => !isRevealed(state, block));
+  // Most cursor moves neither enter nor leave a block.
+  if (
+    old?.all === all &&
+    old.drawn.length === drawn.length &&
+    old.drawn.every((block, index) => block === drawn[index])
+  )
+    return old;
+  const decorations = Decoration.set(
+    drawn.map((block) => draw(state, block)),
     true,
   );
+  return { all, drawn, decorations };
+}
 
-export const liveBlocks = StateField.define({
-  create: drawBlocks,
-  update(value, transaction) {
-    const { startState, state } = transaction;
-    return transaction.docChanged ||
-      transaction.selection ||
-      startState.field(editingState, false) !==
-        state.field(editingState, false) ||
-      startState.facet(noteContext) !== state.facet(noteContext) ||
-      syntaxTree(startState) !== syntaxTree(state)
-      ? drawBlocks(state)
-      : value;
+export const liveBlocks = StateField.define<LiveBlocks>({
+  create: (state) => drawBlocks(state, findBlocks(state)),
+  update(old, { docChanged, startState, state }) {
+    // Searching takes the most time, so only do it for a different text.
+    const all =
+      docChanged || syntaxTree(startState) !== syntaxTree(state)
+        ? findBlocks(state)
+        : old.all;
+    // Links and pictures depend on which other files exist.
+    const sameFiles =
+      startState.facet(noteContext) === state.facet(noteContext);
+    return drawBlocks(state, all, sameFiles ? old : undefined);
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) =>
+    EditorView.decorations.from(field, (blocks) => blocks.decorations),
 });

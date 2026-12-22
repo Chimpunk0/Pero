@@ -1,5 +1,5 @@
 import { EditorView } from "@codemirror/view";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -134,6 +134,29 @@ describe.each([
     view.dispatch({ selection: { anchor: third, head: 2 * third } });
     expect(changes(view, before)).toMatchSnapshot();
   });
+});
+
+it("keeps what is drawn while typing above, and still finds its place", () => {
+  const view = open(
+    "Top\n\n- [ ] one\n- [ ] two\n\n$x$ and $x$\n\n$$\ny\n$$\n\nEnd",
+  );
+  const find = (selector: string) =>
+    Array.from(view.dom.querySelectorAll<HTMLElement>(selector));
+  const drawn = ".cm-live-checkbox, .cm-live-rendered-inline, .cm-live-math";
+  const before = find(drawn);
+  expect(before).toHaveLength(5);
+  view.dispatch({ changes: { from: 0, insert: "More words\n\n" } });
+  // Drawing a formula again takes long, and pictures would flicker.
+  expect(find(drawn)).toEqual(before);
+  expect(find(drawn).every((dom, index) => dom === before[index])).toBe(true);
+
+  fireEvent.click(find(".cm-live-checkbox")[1]);
+  expect(view.state.sliceDoc()).toContain("- [ ] one\n- [x] two");
+  fireEvent.click(find(".cm-live-rendered-inline")[1]);
+  const text = view.state.sliceDoc();
+  expect(view.state.selection.main.head).toBe(text.lastIndexOf("$x$") + 1);
+  fireEvent.click(find(".cm-live-math")[0]);
+  expect(view.state.selection.main.head).toBe(text.indexOf("$$") + 2);
 });
 
 it("hides the address of a link that goes on in the next line", () => {

@@ -13,7 +13,23 @@ import "../src/styles/layout.css";
 import "../src/styles/controls.css";
 import "../src/styles/note.css";
 
-const SECTION = `## Section
+const SENTENCES = `This is an ordinary paragraph with **some** formatted
+words and a [[Link]] in it, about as long as in a real note. It goes on for a
+while, mentions a #tag, and finally ends here. `;
+
+/** Mostly text, like most notes. */
+const TEXT = `## Section
+
+${(SENTENCES.repeat(2) + "\n\n").repeat(4)}- one point
+- another *point*
+
+> [!tip] A callout
+> with text
+
+`;
+
+/** Far more tables, callouts and formulas than anybody would use. */
+const BLOCKS = `## Section
 
 Some **bold** text with *style*, a [[Link]], \`code\` and a [site](https://example.com).
 
@@ -35,7 +51,7 @@ E = mc^2
 $$
 
 `;
-const SIZES = [30, 100, 300, 1000];
+const SIZES = [100, 300, 1000];
 const ROUNDS = 25;
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -56,14 +72,14 @@ async function measure(view: EditorView, action: (round: number) => void) {
   return median(times);
 }
 
-async function test(kilobytes: number, livePreview: boolean) {
+async function test(section: string, kilobytes: number, livePreview: boolean) {
   const host = document.createElement("div");
   host.style.cssText = "position: fixed; inset: 50% 0 0 0";
   document.body.append(host);
   const root = createRoot(host);
   root.render(
     <MarkdownEditor
-      value={SECTION.repeat(Math.ceil((kilobytes * 1024) / SECTION.length))}
+      value={section.repeat(Math.ceil((kilobytes * 1024) / section.length))}
       isDark={false}
       livePreview={livePreview}
       onChange={() => undefined}
@@ -105,18 +121,22 @@ const print = (line: string) => {
 };
 
 print("Milliseconds. One frame on the screen is 16.\n");
-print("Mode      Size    Move cursor   Type");
-for (const live of [false, true]) {
-  for (const size of SIZES) {
-    const { move, type } = await test(size, live);
-    print(
-      [
-        (live ? "Live" : "Source").padEnd(8),
-        `${size} KB`.padStart(7),
-        String(Math.round(move)).padStart(12),
-        String(Math.round(type)).padStart(7),
-      ].join(" "),
-    );
-  }
-}
+print("Note      Mode      Size    Move cursor   Type");
+for (const [name, section] of [
+  ["Text", TEXT],
+  ["Blocks", BLOCKS],
+])
+  for (const live of [false, true])
+    for (const size of SIZES) {
+      const { move, type } = await test(section, size, live);
+      print(
+        [
+          name.padEnd(9),
+          (live ? "Live" : "Source").padEnd(8),
+          `${size} KB`.padStart(7),
+          String(Math.round(move)).padStart(12),
+          String(Math.round(type)).padStart(7),
+        ].join(" "),
+      );
+    }
 print("\nDone.");

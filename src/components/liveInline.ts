@@ -125,7 +125,7 @@ function drawVisible(view: EditorView) {
     if (name === "ObsidianInline") {
       const source = state.sliceDoc(from, to);
       if (!touches(from, to))
-        hide(from, to, new RenderedInline(source, from, context));
+        hide(from, to, new RenderedInline(source, context));
       else if (readObsidianInline(source)?.kind === "highlight")
         mark(from, to, "cm-live-highlight");
       else mark(from, to, "cm-live-syntax");
@@ -166,7 +166,7 @@ function drawVisible(view: EditorView) {
       const checked = /[xX]/.test(state.sliceDoc(from, to));
       if (checked) lineClass(from, "cm-live-task-checked");
       if (touches(from, to)) mark(from, to, "cm-live-syntax");
-      else hide(from, to, new TaskCheckbox(checked, from));
+      else hide(from, to, new TaskCheckbox(checked));
       return false;
     }
 

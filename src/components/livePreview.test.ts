@@ -1,13 +1,14 @@
 import { EditorView } from "@codemirror/view";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { MarkdownEditor } from "./MarkdownEditor";
 
 afterEach(cleanup);
 
 // Every kind of formatting Live mode knows, including unusual places for it.
-const NOTE = `---
+// Two short notes, because CodeMirror only draws what fits on the screen.
+const TEXT = `---
 title: Test
 tags: [one, two]
 ---
@@ -31,8 +32,8 @@ a [note](Other%20note.md), [sic], \\*escaped\\* and $x^2$.
 
 > A quote with **bold**
 > and a second line
-
-> [!tip] Callout
+`;
+const BLOCKS = `> [!tip] Callout
 > with **text**
 
 $$
@@ -90,54 +91,66 @@ const rows = (view: EditorView) =>
     return copy.outerHTML.replace(/ ?ͼ\w+/g, "").replace(/ class=""/g, "");
   });
 
-it("shows a note with every kind of formatting as before", () => {
-  expect(rows(open(NOTE)).join("\n")).toMatchSnapshot();
-});
+/** Rows that look different from before, without the mark of the active line. */
+const changes = (view: EditorView, before: string[]) =>
+  rows(view)
+    .map((row) => row.replace(" cm-activeLine", ""))
+    .filter((row) => !before.includes(row));
 
-// Only what changes is recorded, so the list stays readable.
-it("reveals the same Markdown as before for a cursor in each line", () => {
-  const view = open(NOTE);
-  const untouched = new Set(rows(view));
-  const revealed: Record<string, string[]> = {};
-  for (let number = 1; number <= view.state.doc.lines; number += 1) {
-    const { from, length, text } = view.state.doc.line(number);
-    for (const [place, offset] of [
-      ["start", 0],
-      ["middle", Math.floor(length / 2)],
-      ["end", length],
-    ] as const) {
-      if (offset === 0 && place !== "start") continue;
-      view.dispatch({ selection: { anchor: from + offset } });
-      revealed[`${number} ${place}: ${text}`] = rows(view)
-        .filter((row) => !untouched.has(row))
-        // The line with the cursor looks like this everywhere.
-        .map((row) => row.replace("cm-activeLine ", ""));
-    }
-  }
-  expect(revealed).toMatchSnapshot();
-});
-
-it("reveals the same Markdown as before for a selection", () => {
-  const view = open(NOTE);
-  view.dispatch({
-    selection: { anchor: NOTE.indexOf("A quote"), head: NOTE.indexOf("E =") },
+describe.each([
+  ["text", TEXT],
+  ["blocks", BLOCKS],
+])("Live mode for a note with %s", (_name, note) => {
+  it("fits on the simulated screen", () => {
+    expect(open(note).dom.querySelector(".cm-gap")).toBeNull();
   });
-  expect(rows(view).join("\n")).toMatchSnapshot();
+
+  it("looks as before", () => {
+    expect(rows(open(note)).join("\n")).toMatchSnapshot();
+  });
+
+  // Only what changes is recorded, so the list stays readable.
+  it("reveals the same Markdown as before for a cursor in each line", () => {
+    const view = open(note);
+    const before = rows(view);
+    const revealed: Record<string, string[]> = {};
+    for (let number = 1; number <= view.state.doc.lines; number += 1) {
+      const { from, to, length, text } = view.state.doc.line(number);
+      for (const position of new Set([from, from + (length >> 1), to])) {
+        view.dispatch({ selection: { anchor: position } });
+        revealed[`${number}:${position - from} ${text}`] = changes(
+          view,
+          before,
+        );
+      }
+    }
+    expect(revealed).toMatchSnapshot();
+  });
+
+  it("reveals the same Markdown as before for a selection", () => {
+    const view = open(note);
+    const before = rows(view);
+    const third = Math.floor(note.length / 3);
+    view.dispatch({ selection: { anchor: third, head: 2 * third } });
+    expect(changes(view, before)).toMatchSnapshot();
+  });
+});
+
+it("hides the address of a link that goes on in the next line", () => {
+  const view = open('A [site](https://example.com\n"The title") here\n\nEnd');
+  const lines = () =>
+    Array.from(view.contentDOM.children, (line) => line.textContent);
+  expect(lines()).toEqual(["A site", " here", "", "End"]);
+  view.dispatch({ selection: { anchor: 4 } });
+  expect(lines()[1]).toBe('"The title") here');
 });
 
 it("updates blocks below the place that is edited", () => {
-  const view = open(NOTE);
-  const start = NOTE.indexOf("- plain item");
+  const view = open(`Text\n\n${BLOCKS}`);
   const before = rows(view);
   // Three backticks turn everything below into code, up to the next fence.
-  view.dispatch({ changes: { from: start, insert: "```\n" } });
-  const { contentDOM } = view;
-  expect(contentDOM.querySelector(".cm-live-callout")).toBeNull();
-  expect(contentDOM.querySelector(".cm-live-math")).toBeNull();
-  view.dispatch({
-    changes: { from: start, to: start + 4 },
-    selection: { anchor: 0 },
-  });
-  view.dispatch({ selection: { anchor: NOTE.indexOf("\n# Heading") } });
-  expect(rows(view)).toEqual(before);
+  view.dispatch({ changes: { from: 6, insert: "```\n" } });
+  expect(view.dom.querySelector(".cm-live-callout, .cm-live-math")).toBeNull();
+  view.dispatch({ changes: { from: 6, to: 10 }, selection: { anchor: 5 } });
+  expect(changes(view, before)).toEqual([]);
 });

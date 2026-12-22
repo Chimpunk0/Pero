@@ -367,7 +367,7 @@ Measured in WebKit with the cursor at the end of the note, with `scripts/live-sp
 **Steps.** Each one is finished, tested, and committed before the next.
 
 1. **Safety net (done).** Turn the speed measurement into a script in `scripts/`. Add tests that record what Live mode shows for a note with every kind of formatting, with the cursor in different places. They have to pass unchanged after each step.
-2. **Split by kind.** Move the code of `livePreview.ts` into `liveWidgets.ts` (what is drawn), `liveInline.ts` (the visible part), and `liveBlocks.ts` (the blocks), without changing the rules. This brings most of the gain.
+2. **Split by kind (done).** Move the code of `livePreview.ts` into `liveWidgets.ts` (what is drawn), `liveInline.ts` (the visible part), and `liveBlocks.ts` (the blocks), without changing the rules. This brings most of the gain.
 3. **Skip unneeded work when the cursor moves.** Keep the list of blocks, and only change it when the cursor enters or leaves a block.
 4. **Measure, then decide.** Stop here if the goal is met.
 5. **Only if needed: remember blocks while typing.** The parser seems to reuse the parts of its tree that did not change. If a test confirms this, the blocks found in each part can be remembered with it (in a `WeakMap`), so only the edited part is searched again.

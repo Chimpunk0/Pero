@@ -145,7 +145,8 @@ TypeScript (`src/`) draws the window:
 - `App.tsx` — connects the parts below and defines the commands.
 - `hooks/useDocuments.ts` — every open note: opening, saving, closing, and outside changes. Read this first to see how text is kept safe.
 - `hooks/useVault.ts`, `hooks/useRecovery.ts` — the open folder and the recovery drafts.
-- `components/MarkdownEditor.tsx`, `components/livePreview.ts` — CodeMirror and Live mode.
+- `components/MarkdownEditor.tsx` — the editor, made with CodeMirror.
+- `components/livePreview.ts` — Live mode. It has two parts: `liveBlocks.ts` draws tables, pictures, and other blocks in the whole note, and `liveInline.ts` formats the text on the screen. `liveWidgets.ts` contains what they draw.
 - `lib/languages.ts` — picks the syntax highlighting for a file. Each language is loaded only when it is needed.
 - `components/MarkdownPreview.tsx`, `lib/markdown.ts` — safe rendered Markdown.
 - `components/tableEditor.ts`, `lib/table.ts` — editing tables, and the plain functions behind it.

@@ -329,12 +329,14 @@ Decisions:
 - **Automatic saving is off by default**, because Pero also opens files outside of vaults.
 - **Text and code are plain files.** They get syntax highlighting, line numbers, and nothing else: no Live or Preview mode, no note links, and none of the tools of a programming environment. Languages load on demand, so they do not slow down the start.
 - **Any UTF-8 text can be opened**, whatever its ending. A file with zero bytes in it is not text and is refused.
+- **Saving keeps what belongs to a file**: its creation date, permissions, Finder tags, and kind of line endings. A file with several kinds of line endings gets the most common one when it is edited. Read-only files are never replaced.
 - **Large folders are limited**, both in entries and in depth, so opening a home folder by accident stays quick.
 
 Left out on purpose, to stay lightweight: plugins, community themes, graph view, backlinks, canvas, sync, showing one note inside another, and syntax colors in code blocks.
 
 Possible next steps, one at a time:
 
+- [ ] Make Live mode faster in very long notes. It looks at the whole note after every key press, which is quick up to about 100 KB and takes around 0.15 seconds at 1 MB. Source mode is always fast.
 - [ ] Restore cursor and scroll positions after a restart.
 - [ ] Line-spacing and line-number preferences.
 - [ ] Adjustable split divider and synchronized scrolling.

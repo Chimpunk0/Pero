@@ -84,6 +84,53 @@ describe("MarkdownEditor live preview", () => {
   });
 });
 
+describe("Windows line endings", () => {
+  function windowsEditor(value: string) {
+    const ref = createRef<MarkdownEditorHandle>();
+    const onChange = vi.fn();
+    const { getByLabelText } = render(
+      <MarkdownEditor
+        ref={ref}
+        value={value}
+        lineSeparator={"\r\n"}
+        isDark={false}
+        livePreview={false}
+        onChange={onChange}
+      />,
+    );
+    const view = EditorView.findFromDOM(
+      getByLabelText("Markdown source editor"),
+    )!;
+    return { handle: ref.current!, view, onChange };
+  }
+
+  it("keeps pasted lines apart", () => {
+    const { view, onChange } = windowsEditor("first\r\n");
+    // CodeMirror turns pasted text into lines with this function.
+    const pasted = view.state.toText("second\nthird");
+    view.dispatch({ changes: { from: 6, insert: pasted } });
+    expect(view.state.doc.lines).toBe(3);
+    expect(onChange).toHaveBeenLastCalledWith("first\r\nsecond\r\nthird");
+  });
+
+  it("keeps the lines of a newer version from disk apart", () => {
+    const { handle, view, onChange } = windowsEditor("first\r\nsecond");
+    handle.setText("first\r\nchanged\r\nthird");
+    expect(view.state.doc.lines).toBe(3);
+    view.dispatch({ changes: { from: 0, insert: "> " } });
+    expect(onChange).toHaveBeenLastCalledWith("> first\r\nchanged\r\nthird");
+  });
+
+  it("understands files with several kinds of line endings", () => {
+    const { view } = windowsEditor("---\r\na: b\n---\r\none\ntwo\r\n");
+    expect(view.state.doc.lines).toBe(6);
+    // The cursor starts below the properties.
+    expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(
+      4,
+    );
+  });
+});
+
 it("opens Find and Replace with the replacement field focused", () => {
   const ref = createRef<MarkdownEditorHandle>();
   const { container } = render(
@@ -406,6 +453,30 @@ describe("text from outside", () => {
       ctrlKey: true,
     });
     expect(view.state.sliceDoc()).toBe("zero\none\ntwo\nthree");
+  });
+
+  it("does not mix older edits into a newer version when undoing", () => {
+    const { handle, view } = editorWithHandle("Original text");
+    view.dispatch({
+      changes: { from: 0, to: 8, insert: "My own" },
+      userEvent: "input.type",
+    });
+    handle.setText("Completely new external text");
+    const undo = () =>
+      fireEvent.keyDown(view.contentDOM, {
+        key: "z",
+        code: "KeyZ",
+        ctrlKey: true,
+      });
+    undo();
+    expect(view.state.sliceDoc()).toBe("Completely new external text");
+    // Undo still works for what is typed from now on.
+    view.dispatch({
+      changes: { from: 0, insert: "A " },
+      userEvent: "input.type",
+    });
+    undo();
+    expect(view.state.sliceDoc()).toBe("Completely new external text");
   });
 
   it("moves to a line and selects the words found by search", () => {

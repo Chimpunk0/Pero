@@ -24,7 +24,6 @@ import {
   Annotation,
   Compartment,
   EditorState,
-  Transaction,
   type Extension,
 } from "@codemirror/state";
 import {
@@ -186,7 +185,7 @@ const continueMarkdown = insertNewlineContinueMarkupCommand({
   nonTightLists: false,
 });
 
-/** Marks text arriving from outside, which must not count as an edit. */
+/** Marks text arriving from outside, which does not need to be saved. */
 const externalChange = Annotation.define<boolean>();
 
 function changedPart(before: string, after: string) {
@@ -305,6 +304,7 @@ export const MarkdownEditor = forwardRef<
 
   // A compartment is a part of the editor setup that can be swapped later.
   const compartments = useRef({
+    history: new Compartment(),
     theme: new Compartment(),
     language: new Compartment(),
     mode: new Compartment(),
@@ -366,17 +366,22 @@ export const MarkdownEditor = forwardRef<
           view.state.doc.toString(),
           view.state.toText(text).toString(),
         ),
-        annotations: [
-          externalChange.of(true),
-          Transaction.addToHistory.of(false),
-        ],
+        annotations: externalChange.of(true),
       });
+      // Older edits belong to a text that is gone. Undoing one could put
+      // letters in the middle of the new text, so Undo starts from here.
+      for (const extension of [[], history()])
+        view.dispatch({
+          effects: compartments.history.reconfigure(extension),
+        });
     },
   }));
 
   useEffect(() => {
     if (!hostRef.current) return;
 
+    // CodeMirror understands every kind of line ending and counts each as one
+    // character. The file's own kind is put back when the text leaves here.
     // Start below the properties, where people want to write.
     const text = value.replace(/\r\n?/g, "\n");
     const properties = fileName === undefined ? frontmatterLength(text) : 0;
@@ -386,8 +391,7 @@ export const MarkdownEditor = forwardRef<
         anchor: properties && Math.min(properties + 1, text.length),
       },
       extensions: [
-        EditorState.lineSeparator.of(lineSeparator),
-        history(),
+        compartments.history.of(history()),
         drawSelection(),
         dropCursor(),
         EditorState.allowMultipleSelections.of(true),
@@ -417,7 +421,9 @@ export const MarkdownEditor = forwardRef<
             transaction.annotation(externalChange),
           );
           if (update.docChanged && !external)
-            onChangeRef.current(update.state.sliceDoc());
+            onChangeRef.current(
+              update.state.doc.sliceString(0, undefined, lineSeparator),
+            );
         }),
         baseTheme,
         editingState,

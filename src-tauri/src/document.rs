@@ -114,10 +114,67 @@ fn ensure_revision_matches(path: &Path, expected_revision: Option<&str>) -> Resu
     Ok(())
 }
 
+/// Saving replaces the old file with a new one. This gives the new file what
+/// belongs to the old one: its permissions, its creation date (Obsidian sorts
+/// by it), and extra details such as Finder tags.
+fn keep_details(old: &Path, new: &NamedTempFile) -> std::io::Result<()> {
+    let metadata = fs::metadata(old)?;
+    #[cfg(unix)]
+    for name in xattr::list(old)? {
+        // macOS manages some of these itself and does not let apps set them.
+        if let Ok(Some(value)) = xattr::get(old, &name) {
+            let _ = xattr::set(new.path(), &name, &value);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if let Ok(created) = metadata.created() {
+        use std::os::macos::fs::FileTimesExt;
+        let times = fs::FileTimes::new().set_created(created);
+        let _ = new.as_file().set_times(times);
+    }
+    // Last, because a file without write permission allows no other changes.
+    new.as_file().set_permissions(metadata.permissions())
+}
+
+/// Replacing a file only needs permission for its folder. Without this check,
+/// a file marked as read-only would be overwritten anyway.
+fn ensure_writable(path: &Path) -> Result<(), String> {
+    match fs::OpenOptions::new().write(true).open(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Err(
+            "This file is read-only or locked. Your text was not written. Use Save As to choose a new location."
+                .into(),
+        ),
+        // Any other problem is reported by the steps that follow.
+        _ => Ok(()),
+    }
+}
+
+/// Who may read a file that Pero creates. Existing files keep their setting.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Access {
+    /// The usual setting of the system, as for files made by other apps.
+    Normal,
+    /// Only the user, for Pero's own files with unsaved text and settings.
+    Private,
+}
+
+fn temporary_file(folder: &Path, access: Access) -> std::io::Result<NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    if access == Access::Normal {
+        use std::os::unix::fs::PermissionsExt;
+        // The system removes what the user's own settings do not allow.
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    builder.tempfile_in(folder)
+}
+
+/// Writes to a temporary file first, so a crash never leaves half a file.
 pub fn atomic_write(
     path: &Path,
     contents: &[u8],
     expected_revision: Option<&str>,
+    access: Access,
 ) -> Result<(), String> {
     let parent = path
         .parent()
@@ -127,20 +184,17 @@ pub fn atomic_write(
         return Err("The destination folder does not exist.".into());
     }
 
-    let existing_permissions = fs::metadata(path)
-        .ok()
-        .map(|metadata| metadata.permissions());
-    let mut temporary = NamedTempFile::new_in(parent)
+    ensure_writable(path)?;
+
+    let mut temporary = temporary_file(parent, access)
         .map_err(|error| format!("Could not create a safe temporary file: {error}"))?;
     temporary
         .write_all(contents)
         .and_then(|_| temporary.as_file().sync_all())
         .map_err(|error| format!("Could not write the file safely: {error}"))?;
-    if let Some(permissions) = existing_permissions {
-        temporary
-            .as_file()
-            .set_permissions(permissions)
-            .map_err(|error| format!("Could not preserve file permissions: {error}"))?;
+    if path.exists() {
+        keep_details(path, &temporary)
+            .map_err(|error| format!("Could not preserve the file's details: {error}"))?;
     }
     ensure_revision_matches(path, expected_revision)?;
     temporary
@@ -186,9 +240,6 @@ pub fn write(
     contents: &str,
     expected_revision: Option<&str>,
 ) -> Result<TextDocument, String> {
-    if contents.len() as u64 > MAX_DOCUMENT_BYTES {
-        return Err("This note is larger than Pero's 16 MB safety limit.".into());
-    }
     let path = PathBuf::from(path);
 
     ensure_revision_matches(&path, expected_revision)?;
@@ -199,8 +250,12 @@ pub fn write(
         bytes.extend_from_slice(BYTE_ORDER_MARK);
     }
     bytes.extend_from_slice(contents.as_bytes());
+    // The same limit as in `read`, so every saved file can be opened again.
+    if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err("This note is larger than Pero's 16 MB safety limit.".into());
+    }
 
-    atomic_write(&path, &bytes, expected_revision)?;
+    atomic_write(&path, &bytes, expected_revision, Access::Normal)?;
     document_from_path(&path, contents.to_string(), revision_for_bytes(&bytes))
 }
 
@@ -341,5 +396,65 @@ mod tests {
         let error = write(path.to_str().unwrap(), "my edit", Some(&opened.revision)).unwrap_err();
         assert!(error.contains("deleted or moved"));
         assert!(!path.exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn saving_keeps_the_creation_date_and_finder_tags() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("note.md");
+        fs::write(&path, "first").unwrap();
+        let tags = "com.apple.metadata:_kMDItemUserTags";
+        xattr::set(&path, tags, b"red").unwrap();
+        let created = fs::metadata(&path).unwrap().created().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+
+        write(path.to_str().unwrap(), "second", None).unwrap();
+        let metadata = fs::metadata(&path).unwrap();
+        assert_eq!(metadata.created().unwrap(), created);
+        assert!(metadata.modified().unwrap() > created);
+        assert_eq!(xattr::get(&path, tags).unwrap().unwrap(), b"red");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_notes_get_the_usual_permissions_and_recovery_stays_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempdir().unwrap();
+        let mode = |name: &str| {
+            let metadata = fs::metadata(directory.path().join(name)).unwrap();
+            metadata.permissions().mode() & 0o777
+        };
+        fs::write(directory.path().join("other-app.md"), "").unwrap();
+        write(directory.path().join("note.md").to_str().unwrap(), "", None).unwrap();
+        assert_eq!(mode("note.md"), mode("other-app.md"));
+
+        let recovery = directory.path().join("recovery.json");
+        atomic_write(&recovery, b"[]", None, Access::Private).unwrap();
+        assert_eq!(mode("recovery.json"), 0o600);
+    }
+
+    #[test]
+    fn read_only_files_are_not_overwritten() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("note.md");
+        fs::write(&path, "original").unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).unwrap();
+        let error = write(path.to_str().unwrap(), "my edit", None).unwrap_err();
+        assert!(error.contains("read-only"));
+        assert_eq!(fs::read_to_string(path).unwrap(), "original");
+    }
+
+    #[test]
+    fn the_size_limit_includes_the_byte_order_mark() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("note.txt");
+        fs::write(&path, "\u{feff}small").unwrap();
+        let largest = "a".repeat(MAX_DOCUMENT_BYTES as usize);
+        let error = write(path.to_str().unwrap(), &largest, None).unwrap_err();
+        assert!(error.contains("16 MB"));
+        assert_eq!(fs::read_to_string(path).unwrap(), "\u{feff}small");
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameFor, isInside } from "./paths";
+import { fileNameFor, isInside, joinPath } from "./paths";
 
 describe("file names", () => {
   it("turns a title into a safe file name", () => {
@@ -17,6 +17,12 @@ describe("file names", () => {
     expect(fileNameFor("Meeting with Dr.Novak")).toBe(
       "Meeting with Dr.Novak.md",
     );
+  });
+
+  it("follows relative paths, but never above the top folder", () => {
+    expect(joinPath("/notes/a", "../b/c.md")).toBe("/notes/b/c.md");
+    expect(joinPath("/a", "../../b.md")).toBe("/b.md");
+    expect(joinPath("sub", "../b.md")).toBe("b.md");
   });
 
   it("does not mistake similar folder names for a parent folder", () => {

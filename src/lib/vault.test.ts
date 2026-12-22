@@ -92,6 +92,17 @@ describe("links between notes", () => {
     expect(find("../Missing.md", "Journal/today.md")).toBeNull();
   });
 
+  it("prefers a note to a text file with the same name", () => {
+    const [note] = vaultOf("README.md");
+    const text: VaultFile = {
+      path: "/vault/readme",
+      relative: "readme",
+      kind: "text",
+    };
+    const index = indexVault([note, text]);
+    expect(resolveFile(index, "README", null)).toBe(note);
+  });
+
   it("writes the shortest link that is still clear", () => {
     expect(linkTextFor(index, files[0])).toBe("Home");
     expect(linkTextFor(index, files[1])).toBe("Projects/Plan");

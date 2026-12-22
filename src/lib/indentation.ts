@@ -6,7 +6,9 @@ const TABS_EXPECTED = /(^makefile|\.mk|\.go)$/i;
  */
 export function indentationOf(fileName: string, text: string): string {
   let narrowest = 0;
-  for (const [line, space] of text.matchAll(/^([\t ]+)\S/gm)) {
+  // The beginning says enough, and a large file opens faster this way.
+  const start = text.slice(0, 50_000);
+  for (const [line, space] of start.matchAll(/^([\t ]+)\S/gm)) {
     if (line.startsWith("\t")) return "\t";
     // One space is usually a comment such as " * text", not an indentation.
     if (space.length > 1 && (!narrowest || space.length < narrowest))

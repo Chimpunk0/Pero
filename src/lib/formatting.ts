@@ -33,7 +33,11 @@ export function toggleMark(mark: string): Command {
         inside.length > size * 2 &&
         inside.startsWith(mark) &&
         inside.endsWith(mark) &&
-        !(single && inside.startsWith(mark + mark))
+        !(
+          single &&
+          inside.startsWith(mark + mark) &&
+          !inside.startsWith(mark.repeat(3))
+        )
       ) {
         return {
           changes: [

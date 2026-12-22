@@ -108,9 +108,13 @@ export function indexVault(files: VaultFile[]): VaultIndex {
   const index: VaultIndex = { byPath: new Map(), byName: new Map() };
   for (const file of files) {
     const key = lookupKey(file.relative);
-    index.byPath.set(key, file);
+    // "README.md" wins over a text file named "readme".
+    if (index.byPath.get(key)?.kind !== "note" || file.kind === "note")
+      index.byPath.set(key, file);
     const name = baseName(key);
-    index.byName.set(name, [...(index.byName.get(name) ?? []), file]);
+    const sameName = index.byName.get(name);
+    if (sameName) sameName.push(file);
+    else index.byName.set(name, [file]);
   }
   return index;
 }

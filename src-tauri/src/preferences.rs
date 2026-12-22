@@ -1,4 +1,4 @@
-use crate::document::atomic_write;
+use crate::document::{atomic_write, Access};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -103,7 +103,7 @@ pub fn save(path: &Path, preferences: Preferences) -> Result<(), String> {
     }
     let json = serde_json::to_vec_pretty(&normalized(preferences))
         .map_err(|error| format!("Could not encode preferences: {error}"))?;
-    atomic_write(path, &json, None)
+    atomic_write(path, &json, None, Access::Private)
 }
 
 #[cfg(test)]

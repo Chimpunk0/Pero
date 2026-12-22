@@ -34,6 +34,19 @@ describe("renderMarkdown", () => {
     expect(html).not.toContain('target="_blank"');
   });
 
+  it("reads encoded links to headings", () => {
+    expect(renderMarkdown("[Jump](#My%20Heading)")).toContain(
+      'href="#My Heading"',
+    );
+  });
+
+  it("does not let a note disguise where a link leads", () => {
+    const html = renderMarkdown(
+      '<a href="https://good.example" data-live-href="https://bad.example">x</a>',
+    );
+    expect(html).not.toContain("bad.example");
+  });
+
   it("keeps safe task checkboxes but removes interactive inputs", () => {
     const html = renderMarkdown(
       '- [x] done\n\n<input type="text" value="secret">',

@@ -143,7 +143,9 @@ export function renderMarkdown(
       "textarea",
       "select",
     ],
-    FORBID_ATTR: ["style"],
+    // Live mode uses the second one for the address a click opens. In a note,
+    // it could make a link lead somewhere else than it says.
+    FORBID_ATTR: ["style", "data-live-href"],
   });
 
   // Everything below works on markup that is already safe.
@@ -283,7 +285,9 @@ function prepareLinks(content: DocumentFragment, options: RenderOptions) {
       link.classList.add("external-link");
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-    } else if (!href.startsWith("#")) {
+    } else if (href.startsWith("#")) {
+      link.setAttribute("href", decoded(href));
+    } else {
       link.removeAttribute("href");
       link.classList.add("internal-link");
       link.dataset.link = besideNote(decoded(href));

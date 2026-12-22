@@ -8,6 +8,7 @@ import {
   changeCell,
   emptyTable,
   fromField,
+  hidesText,
   parseTable,
   removeColumn,
   removeRow,
@@ -62,6 +63,20 @@ describe("tables", () => {
     expect(withCell("a | b\n--- | ---\n1", 1, 1, "2")).toBe(
       "| a | b |\n| --- | --- |\n| 1 | 2 |",
     );
+  });
+
+  it("keeps pipes after backslashes inside their cell", () => {
+    const typed = "C:\\\\|D";
+    const changed = withCell(SOURCE, 1, 0, fromField(typed));
+    const [name, age] = parseTable(changed).rows[1];
+    expect(toField(name)).toBe(typed);
+    expect(age).toBe("31");
+  });
+
+  it("notices text that Markdown hides, which a rewrite would delete", () => {
+    expect(hidesText(SOURCE)).toBe(false);
+    expect(hidesText("| a |\n| --- |\n| 1 | |")).toBe(false);
+    expect(hidesText("| a |\n| --- |\n| 1 | hidden |")).toBe(true);
   });
 
   it("fills an empty cell", () => {

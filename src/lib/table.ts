@@ -64,6 +64,20 @@ export function parseTable(source: string): Table {
   };
 }
 
+/**
+ * True when a row has more text than the table has columns. Markdown does not
+ * show such text, and writing the table again would delete it.
+ */
+export function hidesText(source: string): boolean {
+  const [head, , ...body] = source.split("\n");
+  const columns = splitRow(head).length;
+  return body.some((row) =>
+    splitRow(row)
+      .slice(columns)
+      .some(({ from, to }) => from < to),
+  );
+}
+
 export function writeTable({ align, rows }: Table): string {
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
   const dashes = align.map(
@@ -153,7 +167,14 @@ export function toField(text: string): string {
 
 /** A table row must stay on one line, and pipes would end the cell. */
 export function fromField(value: string): string {
-  const text = value.trim().replace(/\\?\|/g, "\\|").replace(/\r?\n/g, "<br>");
+  const text = value
+    .trim()
+    // Two backslashes are one real backslash, so only an odd number of them
+    // keeps the pipe from ending the cell.
+    .replace(/(\\*)\|/g, (match, slashes: string) =>
+      slashes.length % 2 ? match : `${slashes}\\|`,
+    )
+    .replace(/\r?\n/g, "<br>");
   // A single backslash at the end would swallow the pipe after it.
   return /(^|[^\\])(\\\\)*\\$/.test(text) ? `${text} ` : text;
 }

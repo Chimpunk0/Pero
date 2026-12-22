@@ -66,6 +66,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 
 const format = vi.hoisted(() => vi.fn());
+const revealLine = vi.hoisted(() => vi.fn());
 
 // Like the real editor, this one owns its text after it has started. Changes
 // from outside only arrive through `setText`.
@@ -83,7 +84,7 @@ vi.mock("./components/MarkdownEditor", () => ({
     useImperativeHandle(ref, () => ({
       focus: () => undefined,
       find: () => undefined,
-      revealLine: () => undefined,
+      revealLine,
       focusTitle: () => true,
       format,
       setText,
@@ -664,6 +665,24 @@ describe("automatic saving", () => {
     expect(tabs()).toEqual(["a", "Untitled (unsaved changes)"]);
   });
 
+  it("leaves the original alone while Save As is open", async () => {
+    disk["/a.md"] = "one";
+    await renderReady({ autoSave: true });
+    await openFile("/a.md");
+    let choose = (_path: string | null) => {};
+    vi.mocked(platform.chooseSavePath).mockImplementationOnce(
+      () => new Promise((resolve) => (choose = resolve)),
+    );
+    vi.useFakeTimers();
+    type("only for the copy");
+    press("s", { shiftKey: true });
+    await later();
+    expect(disk["/a.md"]).toBe("one");
+    await act(async () => choose("/copy.md"));
+    await later();
+    expect(disk).toEqual({ "/a.md": "one", "/copy.md": "only for the copy" });
+  });
+
   it("stops at a conflict and never overwrites the other version", async () => {
     vi.mocked(platform.isTauri).mockReturnValue(true);
     disk["/a.md"] = "one";
@@ -744,6 +763,22 @@ describe("recovery", () => {
     );
     await act(async () => {});
     expect(tabs()).toEqual(["note (unsaved changes)"]);
+    expect(editor()).toHaveValue("recovered text");
+  });
+
+  it("keeps showing the restored draft while other files come back", async () => {
+    disk["/other.md"] = "other text";
+    vi.mocked(platform.loadPreferences).mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      openFiles: ["/other.md"],
+      activeFile: "/other.md",
+    });
+    vi.mocked(platform.loadRecovery).mockResolvedValue([draft]);
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Restore draft" }),
+    );
+    await waitFor(() => expect(tabs()).toHaveLength(2));
     expect(editor()).toHaveValue("recovered text");
   });
 
@@ -960,6 +995,20 @@ describe("changes by other apps", () => {
     expect(editor()).toHaveValue("my edits");
   });
 
+  it("offers another place when closing a note that changed elsewhere", async () => {
+    await renderNote();
+    type("my edits");
+    disk["/note.md"] = "external";
+    await focusWindow();
+    await screen.findByRole("region", { name: "File changed on disk" });
+    vi.mocked(platform.chooseSavePath).mockResolvedValueOnce("/mine.md");
+    press("w");
+    await screen.findByRole("alertdialog");
+    await act(async () => fireEvent.click(answer("Save")));
+    await waitFor(() => expect(tabs()).toEqual(["Untitled"]));
+    expect(disk).toEqual({ "/note.md": "external", "/mine.md": "my edits" });
+  });
+
   it("requires confirmation before reloading over unsaved edits", async () => {
     await renderNote();
     type("local");
@@ -1098,6 +1147,27 @@ describe("a folder of notes", () => {
       await screen.findByText("the other home", { selector: "div" }),
     ).toBeTruthy();
     expect(screen.queryByText("home text")).toBeNull();
+  });
+
+  it("opens every note that gets a tab of its own", async () => {
+    await renderReady({ vaultPath: "/vault" });
+    fireEvent.click(await screen.findByText("Projects"));
+    const second = await screen.findByText("Garden");
+    fireEvent.click(screen.getByText("Home"), { metaKey: true });
+    // Before the first file has been read.
+    fireEvent.click(second, { metaKey: true });
+    await waitFor(() => expect(tabs()).toEqual(["Home", "Garden"]));
+  });
+
+  it("follows links to headings written after the note was opened", async () => {
+    disk["/vault/Home.md"] = "[[#Later]]";
+    await renderReady({ vaultPath: "/vault", viewMode: "split" });
+    fireEvent.click(await screen.findByText("Home"));
+    await waitFor(() => expect(editor()).toHaveValue("[[#Later]]"));
+    revealLine.mockClear();
+    type("[[#Later]]\n\n## Later");
+    fireEvent.click(await screen.findByText(/## Later/, { selector: "div" }));
+    await waitFor(() => expect(revealLine).toHaveBeenCalledWith(3, undefined));
   });
 
   it("starts Save As beside the file after it was saved", async () => {

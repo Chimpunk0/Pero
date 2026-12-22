@@ -23,11 +23,17 @@ export function useVault(onError: (message: string) => void) {
   const vaultRef = useRef(vault);
   vaultRef.current = vault;
   const requestRef = useRef(0);
+  // While a folder is being opened, a refresh of the old one has to wait.
+  // Otherwise it would count as the newer request and win.
+  const openingRef = useRef(false);
 
   const load = useCallback(
     async (path: string, { quiet = false } = {}): Promise<Vault | null> => {
       const request = ++requestRef.current;
-      if (!quiet) setLoading(true);
+      if (!quiet) {
+        openingRef.current = true;
+        setLoading(true);
+      }
       try {
         const next = await listVault(path);
         if (request !== requestRef.current) return null;
@@ -42,7 +48,10 @@ export function useVault(onError: (message: string) => void) {
           onError(`Could not open the folder: ${getErrorMessage(cause)}`);
         return null;
       } finally {
-        if (request === requestRef.current) setLoading(false);
+        if (request === requestRef.current) {
+          openingRef.current = false;
+          setLoading(false);
+        }
       }
     },
     [onError],
@@ -51,13 +60,15 @@ export function useVault(onError: (message: string) => void) {
   const refresh = useCallback(
     async (quiet = true) => {
       if (!quiet) forgetImages();
-      if (vaultRef.current) await load(vaultRef.current.root, { quiet });
+      if (vaultRef.current && !openingRef.current)
+        await load(vaultRef.current.root, { quiet });
     },
     [load],
   );
 
   const close = useCallback(() => {
     requestRef.current += 1;
+    openingRef.current = false;
     setLoading(false);
     setVault(null);
   }, []);

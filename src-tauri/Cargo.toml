@@ -25,3 +25,7 @@ serde_json = "1"
 tauri-plugin-dialog = "2"
 tempfile = "3.27.0"
 sha2 = "0.11.0"
+
+# Keeps details such as Finder tags when a file is saved.
+[target."cfg(unix)".dependencies]
+xattr = "1.7.0"

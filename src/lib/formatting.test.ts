@@ -44,6 +44,7 @@ describe("formatting shortcuts", () => {
   it("does not mistake bold for italics", () => {
     expect(run(toggleMark("*"), "**|word|**")).toBe("***|word|***");
     expect(run(toggleMark("*"), "***|word|***")).toBe("**|word|**");
+    expect(run(toggleMark("*"), "|***word***|")).toBe("|**word**|");
   });
 
   it("inserts links ready for the address or the name", () => {

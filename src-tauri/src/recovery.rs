@@ -1,4 +1,4 @@
-use crate::document::atomic_write;
+use crate::document::{atomic_write, Access};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
@@ -55,7 +55,7 @@ pub fn save(path: &Path, drafts: &[RecoveryDraft]) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let bytes = serde_json::to_vec(drafts).map_err(|error| error.to_string())?;
-    atomic_write(path, &bytes, None)
+    atomic_write(path, &bytes, None, Access::Private)
 }
 
 #[cfg(test)]

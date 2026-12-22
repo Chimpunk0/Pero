@@ -33,8 +33,10 @@ export function joinPath(folder: string, relative: string): string {
   if (folder === "") parts.pop();
   for (const part of relative.split(/[\\/]/)) {
     if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
+    // Nothing is above "/", which is the empty part at the start.
+    if (part === "..") {
+      if (parts.length > 1 || parts[0] !== "") parts.pop();
+    } else parts.push(part);
   }
   return parts.join(separator);
 }

@@ -23,6 +23,7 @@ import {
   changeCell,
   emptyTable,
   fromField,
+  hidesText,
   parseTable,
   removeColumn,
   removeRow,
@@ -221,14 +222,20 @@ class TableEditor {
   private show({ row, column }: Position, cursor: "end" | number): boolean {
     this.active = { row, column };
     this.render();
-    const { align, rows } = this.table;
-    const cells = this.cells();
-    const cell = cells[row * align.length + column];
-    // Never guess if the rendered table has another shape than ours.
-    if (!cell || cells.length !== rows.length * align.length) return false;
+    const cell = this.cells()[row * this.table.align.length + column];
+    if (!cell || !this.isRegular()) return false;
     this.mount(cell, cursor);
     this.field?.focus({ preventScroll: true });
     return true;
+  }
+
+  /** Never guess if the rendered table has another shape than ours. */
+  private isRegular() {
+    const { align, rows } = this.table;
+    return (
+      this.cells().length === rows.length * align.length &&
+      !hidesText(this.source)
+    );
   }
 
   edit(row: number, column: number, cursor: "end" | number = "end") {
@@ -307,6 +314,10 @@ class TableEditor {
 
   /** Replaces the table after adding, removing or aligning something. */
   private rebuild(table: Table, next: Position) {
+    if (!this.isRegular()) {
+      this.markdown();
+      return;
+    }
     const { start, source } = this;
     this.source = writeTable(table);
     this.table = table;
@@ -341,10 +352,11 @@ class TableEditor {
     } else if (id === "bold" || id === "italic") {
       const mark = id === "bold" ? "**" : "*";
       const size = mark.length;
-      const marked =
-        value.slice(from - size, from) === mark &&
-        value.slice(to, to + size) === mark;
-      if (marked && from >= size) {
+      // How many stars surround the text: 1 is italic, 2 is bold, 3 is both.
+      const before = /\**$/.exec(value.slice(0, from))![0].length;
+      const after = /^\**/.exec(value.slice(to))![0].length;
+      const stars = Math.min(before, after);
+      if (id === "bold" ? stars >= 2 : stars % 2 === 1) {
         field.setRangeText(text, from - size, to + size, "select");
       } else {
         field.setRangeText(mark + text + mark, from, to, "select");

@@ -236,6 +236,8 @@ fn excerpt(line: &str, needle: &str) -> String {
 /// Finds the lines of the properties block that list tags. There, `#` is left
 /// out: `tags: [work, idea]` or `tags:` followed by lines such as `- work`.
 fn tag_property_lines(contents: &str) -> Range<usize> {
+    // Some Windows programs put an invisible mark in front.
+    let contents = contents.trim_start_matches('\u{feff}');
     let mut lines = contents.lines().enumerate();
     if lines
         .next()
@@ -469,6 +471,7 @@ mod tests {
             lines("---\ntags:\n  - work\n  - working\ntitle: work\n---\nwork"),
             [3]
         );
+        assert_eq!(lines("\u{feff}---\ntags: work\n---"), [2]);
         assert!(lines("tags: work").is_empty());
     }
 

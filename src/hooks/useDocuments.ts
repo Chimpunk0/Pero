@@ -159,8 +159,10 @@ export function useDocuments(options: Options) {
     }: { newTab?: boolean; direction?: "back" | "forward" } = {},
   ): Promise<NoteTab | null> {
     if (!optionsRef.current.ready || busyRef.current) return null;
-    // Clicking several notes quickly should end on the last one.
-    const request = ++openRequestRef.current;
+    // Clicking several notes quickly should end on the last one. Notes that
+    // each get a tab of their own do not compete.
+    if (!newTab) openRequestRef.current += 1;
+    const request = openRequestRef.current;
     const alreadyOpen = stateRef.current.tabs.find((tab) => tab.path === path);
     if (alreadyOpen) {
       activate(alreadyOpen.id);
@@ -181,7 +183,7 @@ export function useDocuments(options: Options) {
       }
       return null;
     }
-    if (request !== openRequestRef.current) return null;
+    if (!newTab && request !== openRequestRef.current) return null;
 
     // Rust reports the real path, which can differ from a shortcut to it.
     const duplicate = stateRef.current.tabs.find(
@@ -229,10 +231,15 @@ export function useDocuments(options: Options) {
     for (const path of paths) {
       if (stateRef.current.tabs.some((tab) => tab.path === path)) continue;
       const file = await enqueue(() => readTextFile(path)).catch(() => null);
-      if (file) change((state) => addTab(state, fromDisk(file)));
+      if (!file) continue;
+      // Do not pull the user away from a recovered draft, or from something
+      // they already started typing.
+      change((state) => ({
+        ...addTab(state, fromDisk(file)),
+        ...(isDirty(activeTab(state)) && { activeId: state.activeId }),
+      }));
     }
     const wanted = stateRef.current.tabs.find((tab) => tab.path === active);
-    // Do not pull the user away from something they already started typing.
     if (wanted && !isDirty(activeTab(stateRef.current))) activate(wanted.id);
   }
 
@@ -321,8 +328,11 @@ export function useDocuments(options: Options) {
   }
 
   useEffect(() => {
-    if (!options.autoSave || !options.ready) return;
+    // Somebody choosing a place in Save As may want to leave the original as
+    // it is, so wait until the dialog is closed.
+    if (!options.autoSave || !options.ready || busy) return;
     const timer = window.setTimeout(() => {
+      if (busyRef.current) return;
       for (const tab of stateRef.current.tabs) {
         // Notes without a file, and notes changed elsewhere, need a decision.
         if (tab.path && isDirty(tab) && !tab.diskRevision && !tab.keptOver)
@@ -332,7 +342,7 @@ export function useDocuments(options: Options) {
     return () => window.clearTimeout(timer);
     // `state` restarts the countdown after every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, options.autoSave, options.ready]);
+  }, [state, options.autoSave, options.ready, busy]);
 
   // ---------------------------------------------------------------- Closing
 
@@ -362,7 +372,9 @@ export function useDocuments(options: Options) {
       activate(id);
       const decision = await ask({ name: tab.name, reason, canSave: true });
       if (decision !== "save") return decision === "discard";
-      if (!(await saveNow(id, false))) return false;
+      // The file changed meanwhile, so the text needs a place of its own.
+      const conflict = Boolean(find(id)?.diskRevision);
+      if (!(await saveNow(id, conflict))) return false;
     }
     const after = find(id);
     if (after && isDirty(after)) {

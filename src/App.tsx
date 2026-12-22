@@ -533,7 +533,11 @@ function App() {
   const followNoteLink = (tab: NoteTab, link: string, newTab: boolean) => {
     const { target, section } = splitLink(link);
     if (!target) {
-      const line = findSection(tab.content, section);
+      // `tab` is from when the note was opened. Look at the text of now.
+      const now = documents.stateRef.current.tabs.find(
+        ({ id }) => id === tab.id,
+      );
+      const line = findSection((now ?? tab).content, section);
       if (line) setPendingVisit({ id: tab.id, line });
       return;
     }
@@ -602,7 +606,7 @@ function App() {
           const { target } = splitLink(link);
           return (
             !target ||
-            relative === null ||
+            !belongsTo(vault.vault, tab) ||
             resolveFile(vault.index, target, relative) !== null
           );
         },

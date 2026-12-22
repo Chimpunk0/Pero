@@ -8,22 +8,23 @@ import { languages } from "@codemirror/language-data";
 // language only when it is needed. Notes start just as fast as before.
 
 /** Endings CodeMirror does not know, and a similar one that it does. */
-const SIMILAR: Record<string, string> = {
-  zsh: "sh",
-  jsonc: "json",
-  json5: "json",
-  htm: "html",
-  conf: "ini",
-  env: "ini",
-};
+const SIMILAR = new Map([
+  ["zsh", "sh"],
+  ["jsonc", "json"],
+  ["json5", "json"],
+  ["htm", "html"],
+  ["conf", "ini"],
+  ["env", "ini"],
+]);
 
 /** Finds the colors for a file by its name. Null means plain text. */
 export async function loadLanguage(
   fileName: string,
 ): Promise<LanguageSupport | null> {
   const ending = fileName.split(".").pop()!.toLowerCase();
-  const name = SIMILAR[ending]
-    ? `file.${SIMILAR[ending]}`
+  const similar = SIMILAR.get(ending);
+  const name = similar
+    ? `file.${similar}`
     : // Some endings are only known in lower case, such as "R" and "SQL".
       fileName.slice(0, fileName.length - ending.length) + ending;
   const found =

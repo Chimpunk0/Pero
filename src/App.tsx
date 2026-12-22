@@ -1031,13 +1031,14 @@ function App() {
     });
   }
 
-  // Remembered as a preference only at the end, not for every pixel.
+  // Remembered as a preference only at the end, not for every pixel. The mouse
+  // can stop between two pixels, but Rust only accepts whole numbers.
   function resizeSidebar(event: ReactPointerEvent<HTMLDivElement>) {
     const handle = event.currentTarget;
     const start = event.clientX - preferences.sidebarWidth;
     handle.setPointerCapture(event.pointerId);
     const width = (move: PointerEvent) =>
-      Math.min(480, Math.max(200, move.clientX - start));
+      Math.round(Math.min(480, Math.max(200, move.clientX - start)));
     handle.onpointermove = (move) => setDragWidth(width(move));
     handle.onpointerup = (end) => {
       setPreference({ sidebarWidth: width(end) });

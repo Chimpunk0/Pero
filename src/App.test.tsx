@@ -511,6 +511,25 @@ describe("editor controls", () => {
       ),
     );
   });
+
+  it("saves the sidebar width in whole pixels", async () => {
+    const { container } = await renderReady({ sidebarWidth: 270 });
+    const handle = container.querySelector<HTMLElement>(".resize-handle")!;
+    // The test browser has no pointer capture.
+    handle.setPointerCapture = vi.fn();
+    // The mouse can stop between two pixels, but Rust only takes whole ones.
+    fireEvent.pointerDown(handle, { clientX: 270 });
+    fireEvent.pointerMove(handle, { clientX: 280.265625 });
+    expect(container.querySelector("main")).toHaveStyle({
+      "--sidebar-width": "280px",
+    });
+    fireEvent.pointerUp(handle, { clientX: 280.265625 });
+    await waitFor(() =>
+      expect(platform.persistPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sidebarWidth: 280 }),
+      ),
+    );
+  });
 });
 
 describe("native menu", () => {

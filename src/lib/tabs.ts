@@ -1,0 +1,190 @@
+import type { LineSeparator, TextDocument, RecoveryDraft } from "../types";
+import { folderOf, isMarkdownName } from "./paths";
+
+/** One open note. Every tab keeps its own text, so switching loses nothing. */
+export interface NoteTab {
+  /** Changes when the tab shows another file, which starts a fresh editor. */
+  id: number;
+  path: string | null;
+  name: string;
+  content: string;
+  /** True once the user chose a name for a note without a file. */
+  named: boolean;
+  /** The text last read from or written to disk. */
+  savedContent: string;
+  revision: string | null;
+  lineSeparator: LineSeparator;
+  /** Where Save should start for a note that is not on disk yet. */
+  folder: string | null;
+  back: string[];
+  forward: string[];
+  /** A different version noticed on disk that the user has to decide about. */
+  diskRevision: string | null;
+  /** The disk version the user chose not to load. Save asks for a new file. */
+  keptOver: string | null;
+}
+
+export interface TabsState {
+  tabs: NoteTab[];
+  activeId: number;
+  nextId: number;
+}
+
+/** The line ending a file uses, or mostly uses if there are several kinds. */
+export function detectLineSeparator(content: string): LineSeparator {
+  const all = content.match(/\n/g)?.length ?? 0;
+  const windows = content.match(/\r\n/g)?.length ?? 0;
+  if (windows * 2 > all) return "\r\n";
+  return all === 0 && content.includes("\r") ? "\r" : "\n";
+}
+
+const BLANK = {
+  path: null,
+  name: "Untitled.md",
+  content: "",
+  named: false,
+  savedContent: "",
+  revision: null,
+  lineSeparator: "\n",
+  folder: null,
+  back: [],
+  forward: [],
+  diskRevision: null,
+  keptOver: null,
+} satisfies Omit<NoteTab, "id">;
+
+export type NewTab = Partial<Omit<NoteTab, "id">>;
+
+export const INITIAL_TABS: TabsState = {
+  tabs: [{ ...BLANK, id: 0 }],
+  activeId: 0,
+  nextId: 1,
+};
+
+export function fromDisk(file: TextDocument): NewTab {
+  return {
+    path: file.path,
+    name: file.name,
+    content: file.contents,
+    savedContent: file.contents,
+    revision: file.revision,
+    lineSeparator: detectLineSeparator(file.contents),
+    folder: folderOf(file.path),
+  };
+}
+
+export function toDraft(tab: NoteTab): RecoveryDraft {
+  const { path, name, content, savedContent, revision, lineSeparator } = tab;
+  return { path, name, content, savedContent, revision, lineSeparator };
+}
+
+/** False for plain text and code, which are shown as they are. */
+export const isNote = (tab: NoteTab) =>
+  tab.path === null || isMarkdownName(tab.name);
+
+export const isDirty = (tab: NoteTab) => tab.content !== tab.savedContent;
+
+/** An untouched new note can be replaced without anyone missing it. */
+export const isPristine = (tab: NoteTab) =>
+  tab.path === null &&
+  !tab.named &&
+  tab.content === "" &&
+  tab.savedContent === "";
+
+export function activeTab(state: TabsState): NoteTab {
+  return state.tabs.find((tab) => tab.id === state.activeId) ?? state.tabs[0];
+}
+
+/** Opens a tab after the active one, or in place of an untouched new note. */
+export function addTab(state: TabsState, tab: NewTab): TabsState {
+  const current = activeTab(state);
+  if (isPristine(current)) return replaceTab(state, current.id, tab);
+  const id = state.nextId;
+  const position = state.tabs.indexOf(current) + 1;
+  return {
+    tabs: [
+      ...state.tabs.slice(0, position),
+      { ...BLANK, ...tab, id },
+      ...state.tabs.slice(position),
+    ],
+    activeId: id,
+    nextId: id + 1,
+  };
+}
+
+/** Shows another note in an existing tab, with a new id and undo history. */
+export function replaceTab(
+  state: TabsState,
+  oldId: number,
+  tab: NewTab,
+): TabsState {
+  const id = state.nextId;
+  return {
+    tabs: state.tabs.map((current) =>
+      current.id === oldId ? { ...BLANK, ...tab, id } : current,
+    ),
+    activeId: state.activeId === oldId ? id : state.activeId,
+    nextId: id + 1,
+  };
+}
+
+export function updateTab(
+  state: TabsState,
+  id: number,
+  change: Partial<NoteTab>,
+): TabsState {
+  return {
+    ...state,
+    tabs: state.tabs.map((tab) =>
+      tab.id === id ? { ...tab, ...change } : tab,
+    ),
+  };
+}
+
+/** Closing the last tab leaves an empty note, never an empty window. */
+export function removeTab(state: TabsState, id: number): TabsState {
+  const position = state.tabs.findIndex((tab) => tab.id === id);
+  if (position < 0) return state;
+  const tabs = state.tabs.filter((tab) => tab.id !== id);
+  if (tabs.length === 0) {
+    return {
+      tabs: [{ ...BLANK, id: state.nextId }],
+      activeId: state.nextId,
+      nextId: state.nextId + 1,
+    };
+  }
+  return {
+    ...state,
+    tabs,
+    activeId:
+      state.activeId === id
+        ? tabs[Math.min(position, tabs.length - 1)].id
+        : state.activeId,
+  };
+}
+
+export function neighbourTab(state: TabsState, step: 1 | -1): number {
+  const position = state.tabs.findIndex((tab) => tab.id === state.activeId);
+  const count = state.tabs.length;
+  return state.tabs[(position + step + count) % count].id;
+}
+
+/**
+ * Where Back and Forward lead after a tab moves on from `previous`. The most
+ * recent entry of each list is the last one.
+ */
+export function historyAfter(
+  previous: NoteTab,
+  direction?: "back" | "forward",
+): Pick<NoteTab, "back" | "forward"> {
+  const here = previous.path ? [previous.path] : [];
+  if (direction === "back")
+    return {
+      back: previous.back.slice(0, -1),
+      forward: [...previous.forward, ...here],
+    };
+  return {
+    back: [...previous.back, ...here],
+    forward: direction === "forward" ? previous.forward.slice(0, -1) : [],
+  };
+}

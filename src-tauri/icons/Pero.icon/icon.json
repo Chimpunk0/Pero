@@ -1,0 +1,27 @@
+{
+  "fill": {
+    "linear-gradient": ["srgb:0.13725,0.13725,0.14902,1.00000", "srgb:0.02353,0.02353,0.02745,1.00000"]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "feather.svg",
+          "name": "feather"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": ["macOS"]
+  }
+}

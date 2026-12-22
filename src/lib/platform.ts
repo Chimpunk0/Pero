@@ -1,6 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { MarkdownDocument, Preferences, RecoveryDraft } from "../types";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import type {
+  KnownVault,
+  TextDocument,
+  OpenedPath,
+  Preferences,
+  RecoveryDraft,
+  SearchHit,
+  Vault,
+} from "../types";
+import { baseName, hasEnding, isMarkdownName, joinPath } from "./paths";
 import { normalizePreferences } from "./preferences";
 
 const PREFERENCES_KEY = "pero.preferences";
@@ -36,7 +46,7 @@ export async function persistPreferences(
   localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
 }
 
-export async function chooseMarkdownFile(): Promise<string | null> {
+export async function chooseFile(): Promise<string | null> {
   if (!isTauri()) {
     throw new Error("Opening files is available in the desktop app.");
   }
@@ -44,10 +54,24 @@ export async function chooseMarkdownFile(): Promise<string | null> {
   const selection = await open({
     multiple: false,
     directory: false,
-    title: "Open Markdown file",
-    filters: [
-      { name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd"] },
-    ],
+    // Every file can be chosen. Rust checks if there is text inside.
+    title: "Open file",
+  });
+
+  return typeof selection === "string" ? selection : null;
+}
+
+export async function chooseFolder(
+  title = "Open a folder of notes",
+): Promise<string | null> {
+  if (!isTauri()) {
+    throw new Error("Opening folders is available in the desktop app.");
+  }
+
+  const selection = await open({
+    multiple: false,
+    directory: true,
+    title,
   });
 
   return typeof selection === "string" ? selection : null;
@@ -55,42 +79,42 @@ export async function chooseMarkdownFile(): Promise<string | null> {
 
 export async function chooseSavePath(
   currentName: string,
+  folder: string | null = null,
 ): Promise<string | null> {
   if (!isTauri()) {
     throw new Error("Saving files is available in the desktop app.");
   }
 
   const selection = await save({
-    title: "Save Markdown file",
-    defaultPath: /\.(md|markdown|mdown|mkd)$/i.test(currentName)
-      ? currentName
-      : `${currentName}.md`,
-    filters: [
-      { name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd"] },
-    ],
+    title: "Save file",
+    defaultPath: folder ? joinPath(folder, currentName) : currentName,
   });
 
   if (!selection) return null;
-  const fileName = selection.split(/[\\/]/u).pop() ?? selection;
-  const finalDot = fileName.lastIndexOf(".");
-  return finalDot > 0 && finalDot < fileName.length - 1
-    ? selection
-    : `${selection}.md`;
+  // A note named "todo" becomes "todo.md". A file such as "Makefile" has no
+  // ending on purpose.
+  if (!isMarkdownName(currentName) || hasEnding(baseName(selection)))
+    return selection;
+  const path = `${selection}.md`;
+  // The dialog only asked about replacing "todo", not "todo.md".
+  if (await invoke<boolean>("file_exists", { path }))
+    throw new Error(
+      `“${baseName(path)}” already exists. To replace it, save again and type the name with “.md”.`,
+    );
+  return path;
 }
 
-export async function readMarkdownFile(
-  path: string,
-): Promise<MarkdownDocument> {
-  return invoke("read_markdown_file", { path });
+export async function readTextFile(path: string): Promise<TextDocument> {
+  return invoke("read_text_file", { path });
 }
 
-export async function writeMarkdownFile(
+export async function writeTextFile(
   path: string,
   contents: string,
   expectedRevision: string | null,
   currentDocumentPath: string | null = null,
-): Promise<MarkdownDocument> {
-  return invoke("write_markdown_file", {
+): Promise<TextDocument> {
+  return invoke("write_text_file", {
     path,
     contents,
     expectedRevision,
@@ -98,45 +122,104 @@ export async function writeMarkdownFile(
   });
 }
 
+export interface NativeMenuState {
+  mode: Preferences["viewMode"];
+  ribbonOpen: boolean;
+  /** True while a dialog or file operation has to finish first. */
+  blocked: boolean;
+  /** Commands that make no sense right now. */
+  disabled: string[];
+  /** Hotkeys by command, in the notation of the native menu. */
+  hotkeys: Record<string, string>;
+}
+
 export async function syncNativeMenu(
   recentFiles: Preferences["recentFiles"],
-  state: { mode: Preferences["viewMode"]; blocked: boolean; canSave: boolean },
+  state: NativeMenuState,
 ): Promise<void> {
   if (isTauri()) await invoke("sync_native_menu", { recentFiles, state });
+}
+
+export async function listVault(path: string): Promise<Vault> {
+  return invoke("list_vault", { path });
+}
+
+export async function searchVault(
+  path: string,
+  query: string,
+): Promise<SearchHit[]> {
+  return invoke("search_vault", { path, query });
+}
+
+/** The Obsidian vault around a note, if it lives inside one. */
+export async function findVaultRoot(path: string): Promise<string | null> {
+  return isTauri() ? invoke("find_vault_root", { path }) : null;
+}
+
+export async function listObsidianVaults(): Promise<KnownVault[]> {
+  return isTauri() ? invoke("list_obsidian_vaults") : [];
+}
+
+export async function readImage(path: string): Promise<ArrayBuffer | null> {
+  return isTauri() ? invoke("read_image", { path }) : null;
+}
+
+/** Files opened from Finder, dropped on the window, or given as arguments. */
+export async function takeOpenedPaths(): Promise<OpenedPath[]> {
+  return isTauri() ? invoke("take_opened_paths") : [];
+}
+
+export async function revealInFinder(path: string): Promise<void> {
+  await revealItemInDir(path);
+}
+
+export async function openInObsidian(path: string): Promise<void> {
+  try {
+    await openUrl(`obsidian://open?path=${encodeURIComponent(path)}`);
+  } catch {
+    throw new Error("Obsidian could not be opened. Is it installed?");
+  }
 }
 
 // Serialize recovery writes so an older snapshot cannot replace a newer one.
 let recoveryWriteQueue: Promise<void> = Promise.resolve();
 const RECOVERY_KEY = "pero.recovery";
 
-export async function loadRecovery(): Promise<RecoveryDraft | null> {
+function isDraft(value: unknown): value is RecoveryDraft {
+  if (typeof value !== "object" || value === null) return false;
+  const draft = value as Partial<RecoveryDraft>;
+  return (
+    typeof draft.content === "string" &&
+    typeof draft.savedContent === "string" &&
+    typeof draft.name === "string" &&
+    (draft.path === null || typeof draft.path === "string") &&
+    (draft.revision === null || typeof draft.revision === "string") &&
+    ["\n", "\r\n", "\r"].includes(draft.lineSeparator ?? "")
+  );
+}
+
+export async function loadRecovery(): Promise<RecoveryDraft[]> {
   const value: unknown = isTauri()
     ? await invoke("load_recovery")
-    : JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? "null");
-  if (value === null) return null;
-  const draft = value as Partial<RecoveryDraft>;
-  if (
-    typeof draft !== "object" ||
-    typeof draft.content !== "string" ||
-    typeof draft.savedContent !== "string" ||
-    typeof draft.name !== "string" ||
-    !(draft.path === null || typeof draft.path === "string") ||
-    !(draft.revision === null || typeof draft.revision === "string") ||
-    !["\n", "\r\n", "\r"].includes(draft.lineSeparator ?? "")
-  ) {
+    : JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? "[]");
+  // Older versions stored a single draft instead of a list.
+  const drafts = Array.isArray(value) ? value : [value];
+  if (!drafts.every(isDraft)) {
     throw new Error(
       "The recovery draft is damaged. Its file has been kept for manual recovery.",
     );
   }
-  return draft as RecoveryDraft;
+  return drafts;
 }
 
-export function persistRecovery(draft: RecoveryDraft | null): Promise<void> {
+/** Replaces all stored drafts. An empty list removes them. */
+export function persistRecovery(drafts: RecoveryDraft[]): Promise<void> {
   recoveryWriteQueue = recoveryWriteQueue
     .catch(() => undefined)
     .then(async () => {
-      if (isTauri()) await invoke("save_recovery", { draft });
-      else if (draft) localStorage.setItem(RECOVERY_KEY, JSON.stringify(draft));
+      if (isTauri()) await invoke("save_recovery", { drafts });
+      else if (drafts.length > 0)
+        localStorage.setItem(RECOVERY_KEY, JSON.stringify(drafts));
       else localStorage.removeItem(RECOVERY_KEY);
     });
   return recoveryWriteQueue;

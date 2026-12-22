@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { renderMarkdown } from "./markdown";
+import { describe, expect, it, vi } from "vitest";
+import { loadImages, renderMarkdown } from "./markdown";
 
 describe("renderMarkdown", () => {
   it("renders common Markdown", () => {
@@ -51,7 +51,9 @@ it("renders Obsidian inline syntax without interpreting it inside code", () => {
   );
   const root = document.createElement("div");
   root.innerHTML = html;
-  expect(root.querySelector(".local-note-link")?.textContent).toBe("Alias");
+  const link = root.querySelector<HTMLElement>(".internal-link")!;
+  expect(link.textContent).toBe("Alias");
+  expect(link.dataset.link).toBe("folder/note");
   expect(root.querySelector("mark strong")?.textContent).toBe("important");
   expect(root.querySelectorAll(".katex")).toHaveLength(1);
   expect(root.querySelector("code")?.textContent).toBe(
@@ -59,7 +61,7 @@ it("renders Obsidian inline syntax without interpreting it inside code", () => {
   );
 });
 
-it("renders nested callout content, disabled note references and attachment placeholders safely", () => {
+it("renders nested callout content, note links and local pictures without real addresses", () => {
   const html = renderMarkdown(
     "> [!warning]- **Careful**\n> Text with [[Note]].\n>\n> - item\n\n[local](note.md) ![diagram](assets/diagram.png) ![[other.png]]",
   );
@@ -69,9 +71,121 @@ it("renders nested callout content, disabled note references and attachment plac
     root.querySelector(".callout-warning .callout-title strong")?.textContent,
   ).toBe("Careful");
   expect(root.querySelector(".callout li")?.textContent).toBe("item");
-  expect(root.querySelectorAll("a, img")).toHaveLength(0);
-  expect(root.querySelectorAll(".attachment-placeholder")).toHaveLength(2);
-  expect(root.querySelectorAll(".local-note-link")).toHaveLength(2);
+  // The webview must never load or visit local paths by itself.
+  expect(root.querySelectorAll("a[href], img[src]")).toHaveLength(0);
+  expect(
+    Array.from(root.querySelectorAll("a"), (link) => link.dataset.link),
+  ).toEqual(["Note", "./note.md"]);
+  expect(
+    Array.from(root.querySelectorAll("img"), (image) => image.dataset.image),
+  ).toEqual(["./assets/diagram.png", "other.png"]);
+});
+
+it("marks links to notes that do not exist", () => {
+  const root = document.createElement("div");
+  root.innerHTML = renderMarkdown(
+    "[[Here]] [[Missing]] [m](missing%20too.md)",
+    {
+      linkExists: (link) => link === "Here",
+    },
+  );
+  const links = Array.from(root.querySelectorAll<HTMLElement>("a"));
+  expect(links.map((link) => link.classList.contains("is-unresolved"))).toEqual(
+    [false, true, true],
+  );
+  expect(links[2].dataset.link).toBe("./missing too.md");
+});
+
+it("never gives the webview a local address, even from raw HTML", () => {
+  const root = document.createElement("div");
+  root.innerHTML = renderMarkdown(
+    '<img src="file:///etc/a.png"> ![b](file:///etc/b.png) ![c](/etc/c.png) <a href="file:///etc/hosts">d</a> <a href="https://example.com" data-link="note">e</a>',
+  );
+  expect(root.querySelector("img[src], a[href^='file:']")).toBeNull();
+  // A web link cannot pretend to be a note link either.
+  const web = root.querySelector<HTMLElement>("a[href]")!;
+  expect(web.dataset.link).toBeUndefined();
+});
+
+it("recognizes tags like Obsidian does", () => {
+  const root = document.createElement("div");
+  root.innerHTML = renderMarkdown(
+    "#idea and #home/garden, issue #123, C#sharp, `#code`\n\n# Heading",
+  );
+  expect(
+    Array.from(
+      root.querySelectorAll<HTMLElement>("[data-tag]"),
+      (tag) => tag.dataset.tag,
+    ),
+  ).toEqual(["idea", "home/garden"]);
+  expect(root.querySelector("h1")?.textContent).toBe("Heading");
+});
+
+describe("properties", () => {
+  const note =
+    '---\ntags: [a, b]\nrelated: "[[Ideas]]"\ndone: true\nempty:\n---\n\nText';
+
+  it("shows simple properties above the text", () => {
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdown(note, { properties: true });
+    const names = Array.from(root.querySelectorAll("dt"), (e) => e.textContent);
+    expect(names).toEqual(["tags", "related", "done", "empty"]);
+    expect(root.querySelectorAll("dd [data-tag]")).toHaveLength(2);
+    expect(root.querySelector<HTMLElement>("dd [data-link]")).toHaveProperty(
+      "dataset.link",
+      "Ideas",
+    );
+    expect(root.querySelector("dd input")).toHaveProperty("checked", true);
+    expect(root.querySelector("p")?.textContent).toBe("Text");
+    expect(root.querySelector("h2, hr")).toBeNull();
+  });
+
+  it("keeps HTML in properties inert", () => {
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdown(
+      "---\n<img src=x onerror=alert(1)>: <script>alert(2)</script>\nlink: javascript:alert(3)\n---\n",
+      { properties: true },
+    );
+    expect(root.querySelector("img, script, a[href]")).toBeNull();
+    expect(root.textContent).toContain("<script>alert(2)</script>");
+  });
+
+  it("shows complex YAML as written", () => {
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdown("---\na:\n  b: 1\n---\n", {
+      properties: true,
+    });
+    expect(root.querySelector(".properties pre")?.textContent).toBe(
+      "a:\n  b: 1",
+    );
+  });
+});
+
+describe("pictures", () => {
+  it("understands sizes in both notations", () => {
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdown("![[a.png|300]] ![Photo|200x100](b.png)");
+    const [first, second] = root.querySelectorAll("img");
+    expect(first.getAttribute("width")).toBe("300");
+    expect(first.alt).toBe("a.png");
+    expect(second.getAttribute("width")).toBe("200");
+    expect(second.getAttribute("height")).toBe("100");
+    expect(second.alt).toBe("Photo");
+  });
+
+  it("loads found pictures and names the missing ones", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdown("![[found.png]] ![[lost.png]]");
+    loadImages(root, async (source) =>
+      source === "found.png" ? "blob:found" : null,
+    );
+    await vi.waitFor(() =>
+      expect(root.querySelector(".missing-image")?.textContent).toBe(
+        "Image not found: lost.png",
+      ),
+    );
+    expect(root.querySelector("img")?.getAttribute("src")).toBe("blob:found");
+  });
 });
 
 it("keeps scripts and unsafe formula commands inert in extended syntax", () => {

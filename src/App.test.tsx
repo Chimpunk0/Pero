@@ -1,4 +1,6 @@
-import { forwardRef } from "react";
+// @ts-expect-error -- Node.js is only available in tests.
+import { readFileSync } from "node:fs";
+import { forwardRef, useImperativeHandle, useState } from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   afterEach,
@@ -10,38 +12,52 @@ import {
   vi,
 } from "vitest";
 import {
-  cleanup,
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { DEFAULT_PREFERENCES } from "./lib/preferences";
+import { FORMATS } from "./lib/shortcuts";
+import type { NoteContext } from "./lib/noteContext";
 import * as platform from "./lib/platform";
+import type { TextDocument, Preferences, RecoveryDraft } from "./types";
 
 const native = vi.hoisted(() => ({
   onClose: null as
     null | ((event: { preventDefault: () => void }) => Promise<void>),
-  menu: null as null | ((event: { payload: string }) => void),
+  listeners: new Map<string, (event: { payload: unknown }) => void>(),
   close: vi.fn().mockResolvedValue(undefined),
+  destroy: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn((_name, handler) => {
-    native.menu = handler;
-    return Promise.resolve(() => {
-      native.menu = null;
-    });
+  listen: vi.fn((name, handler) => {
+    native.listeners.set(name, handler);
+    return Promise.resolve(() => native.listeners.delete(name));
   }),
 }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     setTitle: vi.fn().mockResolvedValue(undefined),
     close: native.close,
+    destroy: native.destroy,
     onCloseRequested: vi.fn((handler) => {
-      native.onClose = handler;
+      // Like Tauri, close the window unless the handler prevents it.
+      native.onClose = async (event) => {
+        let prevented = false;
+        await handler({
+          preventDefault() {
+            prevented = true;
+            event.preventDefault();
+          },
+        });
+        if (!prevented) await native.destroy();
+      };
       return Promise.resolve(() => {
         native.onClose = null;
       });
@@ -49,25 +65,67 @@ vi.mock("@tauri-apps/api/window", () => ({
   }),
 }));
 
+const format = vi.hoisted(() => vi.fn());
+
+// Like the real editor, this one owns its text after it has started. Changes
+// from outside only arrive through `setText`.
 vi.mock("./components/MarkdownEditor", () => ({
   MarkdownEditor: forwardRef<
     unknown,
-    { value: string; onChange: (value: string) => void }
-  >(function MockEditor({ value, onChange }, _ref) {
+    {
+      value: string;
+      onChange: (value: string) => void;
+      title?: string;
+      onRename?: (title: string) => void;
+    }
+  >(function MockEditor({ value, onChange, title, onRename }, ref) {
+    const [text, setText] = useState(value);
+    useImperativeHandle(ref, () => ({
+      focus: () => undefined,
+      find: () => undefined,
+      revealLine: () => undefined,
+      focusTitle: () => true,
+      format,
+      setText,
+    }));
     return (
-      <textarea
-        aria-label="Markdown source editor"
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
+      <>
+        {onRename && (
+          <input
+            aria-label="Note name"
+            value={title ?? ""}
+            onChange={(event) => onRename(event.currentTarget.value)}
+          />
+        )}
+        <textarea
+          aria-label="Markdown source editor"
+          value={text}
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            onChange(event.currentTarget.value);
+          }}
+        />
+      </>
     );
   }),
 }));
 
+// Shows the plain text. A click follows the first [[link]] in it.
 vi.mock("./components/MarkdownPreview", () => ({
-  MarkdownPreview: ({ content }: { content: string }) => (
-    <div aria-label="Markdown preview">{content}</div>
-  ),
+  MarkdownPreview: forwardRef<
+    unknown,
+    { content: string; context?: NoteContext }
+  >(function MockPreview({ content, context }, _ref) {
+    const link = /\[\[(.+?)\]\]/.exec(content)?.[1];
+    return (
+      <div
+        aria-label="Markdown preview"
+        onClick={() => link && context?.openLink(link, false)}
+      >
+        {content}
+      </div>
+    );
+  }),
 }));
 
 vi.mock("./lib/platform", async () => {
@@ -81,12 +139,33 @@ vi.mock("./lib/platform", async () => {
     loadRecovery: vi.fn(),
     persistRecovery: vi.fn(),
     persistPreferences: vi.fn(),
-    chooseMarkdownFile: vi.fn(),
+    chooseFile: vi.fn(),
+    chooseFolder: vi.fn(),
     chooseSavePath: vi.fn(),
-    readMarkdownFile: vi.fn(),
-    writeMarkdownFile: vi.fn(),
+    readTextFile: vi.fn(),
+    writeTextFile: vi.fn(),
+    listVault: vi.fn(),
+    searchVault: vi.fn(),
+    findVaultRoot: vi.fn(),
+    listObsidianVaults: vi.fn(),
+    takeOpenedPaths: vi.fn(),
+    openInObsidian: vi.fn(),
   };
 });
+
+/** Files on the pretend disk. Writing changes them, like the Rust side. */
+let disk: Record<string, string>;
+
+function documentAt(path: string): TextDocument {
+  if (!(path in disk)) throw new Error("The file was not found.");
+  const contents = disk[path];
+  return {
+    path,
+    name: path.split("/").pop()!,
+    contents,
+    revision: `revision of ${contents}`,
+  };
+}
 
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -97,113 +176,254 @@ beforeAll(() => {
       removeEventListener: vi.fn(),
     })),
   });
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  native.listeners.clear();
+  native.close.mockResolvedValue(undefined);
+  native.destroy.mockResolvedValue(undefined);
+  disk = {};
   vi.mocked(platform.isTauri).mockReturnValue(false);
-  native.close.mockClear();
-  vi.mocked(platform.loadRecovery).mockResolvedValue(null);
+  vi.mocked(platform.loadRecovery).mockResolvedValue([]);
   vi.mocked(platform.persistRecovery).mockResolvedValue();
   vi.mocked(platform.loadPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
   vi.mocked(platform.persistPreferences).mockResolvedValue();
-  vi.mocked(platform.chooseMarkdownFile).mockResolvedValue(null);
+  vi.mocked(platform.chooseFile).mockResolvedValue(null);
+  vi.mocked(platform.chooseFolder).mockResolvedValue(null);
   vi.mocked(platform.chooseSavePath).mockResolvedValue(null);
-  vi.mocked(platform.readMarkdownFile).mockReset();
-  vi.mocked(platform.writeMarkdownFile).mockReset();
+  vi.mocked(platform.findVaultRoot).mockResolvedValue(null);
+  vi.mocked(platform.listObsidianVaults).mockResolvedValue([]);
+  vi.mocked(platform.takeOpenedPaths).mockResolvedValue([]);
+  vi.mocked(platform.openInObsidian).mockResolvedValue();
+  vi.mocked(platform.readTextFile).mockImplementation(async (path) =>
+    documentAt(path),
+  );
+  vi.mocked(platform.writeTextFile).mockImplementation(
+    async (path, contents, expected, current) => {
+      // The same promise Rust makes: never replace a version nobody has seen.
+      if (path === current && path in disk) {
+        if (documentAt(path).revision !== expected)
+          throw new Error("The file changed on disk after you opened it.");
+      }
+      disk[path] = contents;
+      return documentAt(path);
+    },
+  );
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
-async function renderReady() {
+async function renderReady(preferences: Partial<Preferences> = {}) {
+  vi.mocked(platform.loadPreferences).mockResolvedValue({
+    ...DEFAULT_PREFERENCES,
+    ...preferences,
+  });
   const result = render(<App />);
   await waitFor(() =>
     expect(result.container.querySelector(".workspace")).not.toHaveAttribute(
       "inert",
     ),
   );
+  // Let the notes from the last session arrive.
+  await act(async () => {});
   return result;
 }
 
+/** Hidden tabs keep their editors, so look only at the visible one. */
+const editor = () =>
+  document.querySelector<HTMLTextAreaElement>(
+    ".note-pane:not([hidden]) textarea",
+  )!;
+const type = (value: string) =>
+  fireEvent.change(editor(), { target: { value } });
+const tabs = () =>
+  screen
+    .getAllByRole("tab")
+    .filter((tab) => tab.classList.contains("tab-name"))
+    .map((tab) => tab.textContent);
+const showTab = (label: string) =>
+  fireEvent.click(
+    screen
+      .getAllByRole("tab")
+      .find((candidate) => candidate.textContent === label)!,
+  );
+const press = (key: string, more: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(window, { key, metaKey: true, ...more });
+const answer = (name: string) =>
+  within(screen.getByRole("alertdialog")).getByRole("button", { name });
+const chooseMenu = (payload: string) =>
+  act(async () => native.listeners.get("menu-action")?.({ payload }));
+
+async function openFile(path: string) {
+  vi.mocked(platform.chooseFile).mockResolvedValueOnce(path);
+  press("O", { shiftKey: true });
+  await waitFor(() => expect(editor()).toHaveValue(disk[path]));
+}
+
 describe("document lifecycle", () => {
-  it("keeps dirty text when New is cancelled", async () => {
-    const user = userEvent.setup();
+  it("keeps unsaved text in its own tab when a new note is started", async () => {
     await renderReady();
-    const editor = screen.getByLabelText("Markdown source editor");
-    await user.type(editor, "draft");
-    fireEvent.keyDown(window, { key: "n", metaKey: true });
-    expect(screen.getByRole("alertdialog")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(editor).toHaveValue("draft");
+    type("draft");
+    press("n");
+    expect(tabs()).toEqual(["Untitled (unsaved changes)", "Untitled"]);
+    expect(editor()).toHaveValue("");
+    showTab("Untitled (unsaved changes)");
+    expect(editor()).toHaveValue("draft");
     expect(screen.getByText("Edited")).toBeTruthy();
   });
 
-  it("keeps dirty text when Save As is cancelled", async () => {
-    const user = userEvent.setup();
+  it("keeps unsaved text when Save As is cancelled", async () => {
     await renderReady();
-    const editor = screen.getByLabelText("Markdown source editor");
-    await user.type(editor, "still here");
-    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    type("still here");
+    press("s");
     await waitFor(() => expect(platform.chooseSavePath).toHaveBeenCalledOnce());
-    expect(editor).toHaveValue("still here");
-    expect(platform.writeMarkdownFile).not.toHaveBeenCalled();
+    expect(editor()).toHaveValue("still here");
+    expect(platform.writeTextFile).not.toHaveBeenCalled();
   });
 
-  it("opens a selected Markdown file", async () => {
-    vi.mocked(platform.chooseMarkdownFile).mockResolvedValue(
-      "/notes/opened.md",
-    );
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue({
-      path: "/notes/opened.md",
-      name: "opened.md",
-      contents: "# Opened",
-      revision: "hash",
-    });
+  it("opens a selected Markdown file in place of the untouched new note", async () => {
+    disk["/me/notes/opened.md"] = "# Opened";
     await renderReady();
-    fireEvent.keyDown(window, { key: "o", metaKey: true });
-    await waitFor(() =>
-      expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-        "# Opened",
-      ),
-    );
-    expect(screen.getByText("opened.md")).toBeTruthy();
-    expect(screen.getByText("notes")).toHaveClass("document-folder");
-    expect(
-      screen.getByText("notes").closest(".document-title"),
-    ).toHaveAttribute("title", "/notes/opened.md");
+    await openFile("/me/notes/opened.md");
+    expect(tabs()).toEqual(["opened"]);
+    const title = document.querySelector(".view-title")!;
+    expect(title).toHaveAttribute("title", "/me/notes/opened.md");
+    expect(title).toHaveTextContent("me / notes / opened");
+    expect(document.title).toBe("opened — Pero");
   });
 
-  it("requires an explicit discard before replacing dirty text", async () => {
-    const user = userEvent.setup();
-    vi.mocked(platform.chooseMarkdownFile).mockResolvedValue("/notes/other.md");
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue({
-      path: "/notes/other.md",
-      name: "other.md",
-      contents: "replacement",
-      revision: "hash-2",
-    });
+  it("never replaces unsaved text when another file is opened", async () => {
+    disk["/notes/other.md"] = "other text";
     await renderReady();
-    await user.type(screen.getByLabelText("Markdown source editor"), "draft");
-    fireEvent.keyDown(window, { key: "o", metaKey: true });
-    expect(platform.readMarkdownFile).not.toHaveBeenCalled();
-    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    type("draft");
+    await openFile("/notes/other.md");
+    expect(tabs()).toEqual(["Untitled (unsaved changes)", "other"]);
+    showTab("Untitled (unsaved changes)");
+    expect(editor()).toHaveValue("draft");
+  });
+
+  it("shows a file that is already open instead of opening it twice", async () => {
+    Object.assign(disk, { "/a.md": "text a", "/b.md": "text b" });
+    await renderReady();
+    await openFile("/a.md");
+    type("text a, edited");
+    await openFile("/b.md");
+    vi.mocked(platform.chooseFile).mockResolvedValueOnce("/a.md");
+    press("O", { shiftKey: true });
+    await waitFor(() => expect(editor()).toHaveValue("text a, edited"));
+    expect(tabs()).toEqual(["a (unsaved changes)", "b"]);
+  });
+
+  it("reports a file that cannot be opened and forgets it", async () => {
+    await renderReady({
+      recentFiles: [{ path: "/gone.md", name: "gone.md", openedAt: 1 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /gone/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not found");
+    expect(screen.queryByRole("button", { name: /gone/ })).toBeNull();
+    expect(editor()).toHaveValue("");
+  });
+
+  it("starts a new note in the folder that is open", async () => {
+    vi.mocked(platform.listVault).mockResolvedValue({
+      root: "/vault",
+      name: "vault",
+      files: [],
+      truncated: false,
+    });
+    await renderReady({ vaultPath: "/vault" });
+    await screen.findByRole("button", { name: "vault" });
+    press("n");
+    type("idea");
+    press("s");
     await waitFor(() =>
-      expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-        "replacement",
+      expect(platform.chooseSavePath).toHaveBeenCalledWith(
+        "Untitled.md",
+        "/vault",
       ),
     );
+  });
+});
+
+describe("closing tabs", () => {
+  it("closes a saved note without questions and leaves an empty note", async () => {
+    disk["/a.md"] = "text a";
+    await renderReady();
+    await openFile("/a.md");
+    press("w");
+    await waitFor(() => expect(tabs()).toEqual(["Untitled"]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks before closing unsaved text, and Cancel or Escape keeps it", async () => {
+    await renderReady();
+    type("draft");
+    press("w");
+    await waitFor(() => expect(answer("Cancel")).toHaveFocus());
+    await act(async () => fireEvent.click(answer("Cancel")));
+    expect(editor()).toHaveValue("draft");
+
+    press("w");
+    await screen.findByRole("alertdialog");
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Escape" });
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(editor()).toHaveValue("draft");
+  });
+
+  it("closes unsaved text after an explicit Discard, without writing it", async () => {
+    disk["/a.md"] = "text a";
+    await renderReady();
+    await openFile("/a.md");
+    type("unwanted");
+    press("w");
+    await screen.findByRole("alertdialog");
+    await act(async () => fireEvent.click(answer("Discard")));
+    expect(tabs()).toEqual(["Untitled"]);
+    expect(disk["/a.md"]).toBe("text a");
+  });
+
+  it("saves before closing when asked to", async () => {
+    disk["/a.md"] = "text a";
+    await renderReady();
+    await openFile("/a.md");
+    type("better");
+    press("w");
+    await screen.findByRole("alertdialog");
+    await act(async () => fireEvent.click(answer("Save")));
+    await waitFor(() => expect(tabs()).toEqual(["Untitled"]));
+    expect(disk["/a.md"]).toBe("better");
+  });
+
+  it("keeps the tab open when saving did not work", async () => {
+    disk["/a.md"] = "text a";
+    await renderReady();
+    await openFile("/a.md");
+    type("precious");
+    vi.mocked(platform.writeTextFile).mockRejectedValue("Disk is full.");
+    press("w");
+    await screen.findByRole("alertdialog");
+    await act(async () => fireEvent.click(answer("Save")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Disk is full.");
+    expect(tabs()).toEqual(["a (unsaved changes)"]);
+    expect(editor()).toHaveValue("precious");
   });
 });
 
 describe("keyboard shortcuts", () => {
   it("switches modes by physical digit key on localized keyboards", async () => {
     await renderReady();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "View mode: Live" }),
-      ).toBeTruthy(),
-    );
-
     const shortcuts = [
       ["Digit1", "+", "Source"],
       ["Digit2", "ľ", "Live"],
@@ -218,18 +438,25 @@ describe("keyboard shortcuts", () => {
       ).toBeTruthy();
     }
   });
+
+  it("opens the quick switcher with the keyboard and finds a note in it", async () => {
+    disk["/notes/Garden plan.md"] = "tomatoes";
+    const user = userEvent.setup();
+    await renderReady({
+      recentFiles: [
+        { path: "/notes/Garden plan.md", name: "Garden plan.md", openedAt: 2 },
+        { path: "/notes/Taxes.md", name: "Taxes.md", openedAt: 1 },
+      ],
+    });
+    press("o");
+    await user.keyboard("gp{Enter}");
+    await waitFor(() => expect(editor()).toHaveValue("tomatoes"));
+    expect(screen.queryByRole("dialog", { name: "Quick switcher" })).toBeNull();
+  });
 });
 
 describe("editor controls", () => {
-  beforeAll(() => {
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true;
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.open = false;
-    };
-  });
-  it("chooses a view from the dropdown and restores focus", async () => {
+  it("chooses a view from the menu and restores focus", async () => {
     const user = userEvent.setup();
     await renderReady();
     await user.click(screen.getByRole("button", { name: "View mode: Live" }));
@@ -239,6 +466,7 @@ describe("editor controls", () => {
       screen.getByRole("button", { name: "View mode: Split" }),
     ).toHaveFocus();
   });
+
   it("changes and persists appearance from settings", async () => {
     const user = userEvent.setup();
     await renderReady();
@@ -256,319 +484,13 @@ describe("editor controls", () => {
     );
     await user.click(screen.getByRole("button", { name: "Close settings" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
-  });
-});
-
-describe("native menu state", () => {
-  it("closes Settings before handling native Quit", async () => {
-    vi.mocked(platform.isTauri).mockReturnValue(true);
-    const user = userEvent.setup();
-    await renderReady();
-    await user.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    fireEvent(window, new Event("focus"));
-    await import("@testing-library/react").then(({ act }) =>
-      act(() => {
-        native.menu?.({ payload: "quit" });
-      }),
-    );
-    expect(native.close).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-  it("publishes the selected mode and save availability", async () => {
-    const user = userEvent.setup();
-    await renderReady();
-    await user.type(screen.getByLabelText("Markdown source editor"), "draft");
-    fireEvent.keyDown(window, { key: "3", code: "Digit3", metaKey: true });
-    await waitFor(() =>
-      expect(platform.syncNativeMenu).toHaveBeenLastCalledWith([], {
-        mode: "split",
-        blocked: false,
-        canSave: true,
-      }),
-    );
-  });
-});
-
-describe("file safety regressions", () => {
-  it("keeps edits typed while another file is being read", async () => {
-    let finish!: (value: {
-      path: string;
-      name: string;
-      contents: string;
-      revision: string;
-    }) => void;
-    vi.mocked(platform.chooseMarkdownFile).mockResolvedValue("/notes/other.md");
-    vi.mocked(platform.readMarkdownFile).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await renderReady();
-    fireEvent.keyDown(window, { key: "o", metaKey: true });
-    await waitFor(() =>
-      expect(platform.readMarkdownFile).toHaveBeenCalledOnce(),
-    );
-    fireEvent.change(screen.getByLabelText("Markdown source editor"), {
-      target: { value: "new draft" },
-    });
-    await act(async () =>
-      finish({
-        path: "/notes/other.md",
-        name: "other.md",
-        contents: "replacement",
-        revision: "hash",
-      }),
-    );
-    expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-      "new draft",
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Opening was cancelled",
-    );
   });
 
-  it("keeps revision protection when Save As selects the current path", async () => {
-    vi.mocked(platform.chooseMarkdownFile).mockResolvedValue(
-      "/notes/current.md",
-    );
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue({
-      path: "/notes/current.md",
-      name: "current.md",
-      contents: "original",
-      revision: "original-hash",
-    });
-    vi.mocked(platform.chooseSavePath).mockResolvedValue("/notes/current.md");
-    vi.mocked(platform.writeMarkdownFile).mockResolvedValue({
-      path: "/notes/current.md",
-      name: "current.md",
-      contents: "edit",
-      revision: "new-hash",
-    });
-    await renderReady();
-    fireEvent.keyDown(window, { key: "o", metaKey: true });
-    await waitFor(() =>
-      expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-        "original",
-      ),
-    );
-    fireEvent.change(screen.getByLabelText("Markdown source editor"), {
-      target: { value: "edit" },
-    });
-    fireEvent.keyDown(window, { key: "s", metaKey: true, shiftKey: true });
-    await waitFor(() =>
-      expect(platform.writeMarkdownFile).toHaveBeenCalledWith(
-        "/notes/current.md",
-        "edit",
-        "original-hash",
-        "/notes/current.md",
-      ),
-    );
-  });
-});
-
-describe("recovery", () => {
-  const draft = {
-    path: "/note.md",
-    name: "note.md",
-    content: "recovered text",
-    savedContent: "old text",
-    revision: "old-hash",
-    lineSeparator: "\n" as const,
-  };
-
-  it("offers the draft before allowing file actions and restores it without writing the note", async () => {
-    vi.mocked(platform.loadRecovery).mockResolvedValue(draft);
-    render(<App />);
-    const restore = await screen.findByRole("button", {
-      name: "Restore draft",
-    });
-    fireEvent.keyDown(window, { key: "n", metaKey: true });
-    expect(platform.persistRecovery).not.toHaveBeenCalled();
-    fireEvent.click(restore);
-    expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-      "recovered text",
-    );
-    expect(screen.getByText("Edited")).toBeTruthy();
-    expect(platform.writeMarkdownFile).not.toHaveBeenCalled();
-    fireEvent(window, new Event("blur"));
-    await waitFor(() =>
-      expect(platform.persistRecovery).toHaveBeenCalledWith(
-        expect.objectContaining(draft),
-      ),
-    );
-  });
-
-  it("keeps the offered draft when the window closes before a decision", async () => {
-    vi.mocked(platform.isTauri).mockReturnValue(true);
-    vi.mocked(platform.loadRecovery).mockResolvedValue(draft);
-    render(<App />);
-    await screen.findByRole("button", { name: "Restore draft" });
-    const preventDefault = vi.fn();
-    await act(async () => native.onClose!({ preventDefault }));
-    expect(preventDefault).not.toHaveBeenCalled();
-    expect(platform.persistRecovery).not.toHaveBeenCalled();
-    expect(platform.writeMarkdownFile).not.toHaveBeenCalled();
-  });
-
-  it("discards only the recovery copy", async () => {
-    vi.mocked(platform.loadRecovery).mockResolvedValue(draft);
-    render(<App />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Discard draft" }),
-    );
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("region", { name: "Recover unsaved note" }),
-      ).toBeNull(),
-    );
-    expect(platform.persistRecovery).toHaveBeenCalledWith(null);
-    expect(platform.writeMarkdownFile).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Markdown source editor")).toHaveValue("");
-  });
-
-  it("writes the latest draft and clears recovery after a successful save", async () => {
-    vi.mocked(platform.chooseSavePath).mockResolvedValue("/saved.md");
-    vi.mocked(platform.writeMarkdownFile).mockResolvedValue({
-      path: "/saved.md",
-      name: "saved.md",
-      contents: "draft",
-      revision: "new",
-    });
-    await renderReady();
-    fireEvent.change(screen.getByLabelText("Markdown source editor"), {
-      target: { value: "draft" },
-    });
-    await waitFor(() =>
-      expect(platform.persistRecovery).toHaveBeenLastCalledWith(
-        expect.objectContaining({ content: "draft" }),
-      ),
-    );
-    fireEvent.keyDown(window, { key: "s", metaKey: true });
-    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
-    await waitFor(() =>
-      expect(platform.persistRecovery).toHaveBeenLastCalledWith(null),
-    );
-  });
-
-  it("clears recovery before a confirmed native close", async () => {
-    vi.mocked(platform.isTauri).mockReturnValue(true);
-    await renderReady();
-    fireEvent.change(screen.getByLabelText("Markdown source editor"), {
-      target: { value: "draft" },
-    });
-    let closing!: Promise<void>;
-    act(() => {
-      closing = native.onClose!({ preventDefault: vi.fn() });
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
-    await act(async () => {
-      await closing;
-    });
-    expect(platform.persistRecovery).toHaveBeenLastCalledWith(null);
-    expect(native.close).toHaveBeenCalledOnce();
-  });
-});
-
-describe("external changes", () => {
-  it("keeps local edits and requires Save As after acknowledging an external change", async () => {
-    vi.mocked(platform.isTauri).mockReturnValue(true);
-    const user = userEvent.setup();
-    const disk = {
-      path: "/note.md",
-      name: "note.md",
-      contents: "original",
-      revision: "original",
-    };
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue(disk);
-    vi.mocked(platform.chooseMarkdownFile).mockResolvedValue("/note.md");
-    await renderReady();
-    act(() => native.menu?.({ payload: "open" }));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-        "original",
-      ),
-    );
-    fireEvent.change(screen.getByLabelText("Markdown source editor"), {
-      target: { value: "my edits" },
-    });
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue({
-      ...disk,
-      contents: "external",
-      revision: "external",
-    });
-    fireEvent(window, new Event("focus"));
-    await user.click(
-      await screen.findByRole("button", { name: "Keep my changes" }),
-    );
-    expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-      "my edits",
-    );
-    act(() => native.menu?.({ payload: "save" }));
-    await waitFor(() => expect(platform.chooseSavePath).toHaveBeenCalled());
-    expect(platform.writeMarkdownFile).not.toHaveBeenCalled();
-    fireEvent(window, new Event("focus"));
-    await act(async () => {});
-    expect(
-      screen.queryByRole("region", { name: "File changed on disk" }),
-    ).toBeNull();
-  });
-
-  it("requires confirmation before reloading over unsaved edits", async () => {
-    vi.mocked(platform.isTauri).mockReturnValue(true);
-    const disk = {
-      path: "/note.md",
-      name: "note.md",
-      contents: "original",
-      revision: "original",
-    };
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue(disk);
-    vi.mocked(platform.chooseMarkdownFile).mockResolvedValue("/note.md");
-    await renderReady();
-    act(() => native.menu?.({ payload: "open" }));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-        "original",
-      ),
-    );
-    fireEvent.change(screen.getByLabelText("Markdown source editor"), {
-      target: { value: "local" },
-    });
-    vi.mocked(platform.readMarkdownFile).mockResolvedValue({
-      ...disk,
-      contents: "external",
-      revision: "external",
-    });
-    fireEvent(window, new Event("focus"));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Reload from disk" }),
-    );
-    await act(async () => {
-      fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-    });
-    expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-      "local",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Markdown source editor")).toHaveValue(
-        "external",
-      ),
-    );
-  });
-});
-
-describe("writing preferences", () => {
   it("applies saved sizes and persists changes", async () => {
-    vi.mocked(platform.loadPreferences).mockResolvedValue({
-      ...DEFAULT_PREFERENCES,
+    const { container } = await renderReady({
       fontSize: 18,
       writingWidth: 900,
     });
-    const { container } = await renderReady();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("slider", { name: /Text size/ })).toHaveValue("18");
@@ -586,6 +508,817 @@ describe("writing preferences", () => {
       expect(platform.persistPreferences).toHaveBeenLastCalledWith(
         expect.objectContaining({ fontSize: 20, writingWidth: 1000 }),
       ),
+    );
+  });
+});
+
+describe("native menu", () => {
+  it("closes Settings before handling native Quit", async () => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    const user = userEvent.setup();
+    await renderReady();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await chooseMenu("quit");
+    expect(native.close).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("publishes the selected mode and save availability", async () => {
+    await renderReady();
+    type("draft");
+    fireEvent.keyDown(window, { key: "3", code: "Digit3", metaKey: true });
+    await waitFor(() =>
+      expect(platform.syncNativeMenu).toHaveBeenLastCalledWith(
+        [],
+        expect.objectContaining({
+          mode: "split",
+          blocked: false,
+          ribbonOpen: false,
+        }),
+      ),
+    );
+    const state = () => vi.mocked(platform.syncNativeMenu).mock.lastCall![1];
+    expect(state().disabled).not.toContain("save");
+    expect(state().disabled).not.toContain("name-note");
+    expect(state().disabled).toContain("search");
+    expect(state().hotkeys.new).toBe("CmdOrCtrl+N");
+  });
+
+  it("runs a command once when a key press also arrives through the menu", async () => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    await renderReady();
+    press("s", { code: "KeyS", altKey: true });
+    await chooseMenu("toggle-sidebar");
+    expect(document.querySelector(".sidebar")).toBeNull();
+  });
+
+  it("offers every command of the menu bar", () => {
+    const menu = readFileSync("src-tauri/src/menu.rs", "utf8");
+    const ids = [...menu.matchAll(/(?:item|check)\(\s*"([^"]+)"/g)].map(
+      ([, id]) => id,
+    );
+    expect(ids).toContain("switcher");
+    expect(new Set(ids).size).toBeGreaterThan(20);
+    const app = readFileSync("src/App.tsx", "utf8");
+    for (const id of ids.filter((id) => !/^mode:/.test(id)))
+      expect(app + FORMATS.map((format) => `id: "${format}"`)).toContain(
+        `id: "${id}"`,
+      );
+  });
+});
+
+describe("file safety regressions", () => {
+  it("keeps edits typed while another file is being read", async () => {
+    let finish!: (value: TextDocument) => void;
+    vi.mocked(platform.chooseFile).mockResolvedValue("/notes/other.md");
+    vi.mocked(platform.readTextFile).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await renderReady();
+    press("O", { shiftKey: true });
+    await waitFor(() => expect(platform.readTextFile).toHaveBeenCalledOnce());
+    type("new draft");
+    await act(async () =>
+      finish({
+        path: "/notes/other.md",
+        name: "other.md",
+        contents: "other text",
+        revision: "hash",
+      }),
+    );
+    expect(tabs()).toEqual(["Untitled (unsaved changes)", "other"]);
+    showTab("Untitled (unsaved changes)");
+    expect(editor()).toHaveValue("new draft");
+  });
+
+  it("keeps revision protection when Save As selects the current path", async () => {
+    disk["/notes/current.md"] = "original";
+    vi.mocked(platform.chooseSavePath).mockResolvedValue("/notes/current.md");
+    await renderReady();
+    await openFile("/notes/current.md");
+    type("edit");
+    press("s", { shiftKey: true });
+    await waitFor(() =>
+      expect(platform.writeTextFile).toHaveBeenCalledWith(
+        "/notes/current.md",
+        "edit",
+        "revision of original",
+        "/notes/current.md",
+      ),
+    );
+  });
+
+  it("keeps edits typed during a save marked as unsaved", async () => {
+    disk["/a.md"] = "one";
+    await renderReady();
+    await openFile("/a.md");
+    let finish!: () => void;
+    vi.mocked(platform.writeTextFile).mockImplementation(
+      (path, contents) =>
+        new Promise((resolve) => {
+          finish = () => {
+            disk[path] = contents;
+            resolve(documentAt(path));
+          };
+        }),
+    );
+    type("two");
+    press("s");
+    await waitFor(() => expect(platform.writeTextFile).toHaveBeenCalledOnce());
+    type("two and three");
+    await act(async () => finish());
+    expect(editor()).toHaveValue("two and three");
+    expect(screen.getByText("Edited")).toBeTruthy();
+  });
+});
+
+describe("automatic saving", () => {
+  const later = () => act(() => vi.advanceTimersByTimeAsync(2000));
+
+  it("is off until the user turns it on", async () => {
+    disk["/a.md"] = "one";
+    await renderReady();
+    await openFile("/a.md");
+    vi.useFakeTimers();
+    type("two");
+    await later();
+    expect(platform.writeTextFile).not.toHaveBeenCalled();
+  });
+
+  it("saves notes with a file, and leaves new notes for the user to place", async () => {
+    disk["/a.md"] = "one";
+    await renderReady({ autoSave: true });
+    await openFile("/a.md");
+    vi.useFakeTimers();
+    type("two");
+    press("n");
+    type("no file yet");
+    await later();
+    expect(disk).toEqual({ "/a.md": "two" });
+    expect(platform.writeTextFile).toHaveBeenCalledOnce();
+    expect(platform.chooseSavePath).not.toHaveBeenCalled();
+    expect(tabs()).toEqual(["a", "Untitled (unsaved changes)"]);
+  });
+
+  it("stops at a conflict and never overwrites the other version", async () => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    disk["/a.md"] = "one";
+    await renderReady({ autoSave: true, openFiles: ["/a.md"] });
+    await waitFor(() => expect(editor()).toHaveValue("one"));
+    vi.useFakeTimers();
+    type("mine");
+    disk["/a.md"] = "theirs";
+    await later();
+    await later();
+    expect(disk["/a.md"]).toBe("theirs");
+    expect(editor()).toHaveValue("mine");
+    expect(
+      screen.getByRole("region", { name: "File changed on disk" }),
+    ).toBeTruthy();
+    expect(
+      vi.mocked(platform.writeTextFile).mock.calls.length,
+    ).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("recovery", () => {
+  const draft: RecoveryDraft = {
+    path: "/note.md",
+    name: "note.md",
+    content: "recovered text",
+    savedContent: "old text",
+    revision: "old-hash",
+    lineSeparator: "\n",
+  };
+
+  it("offers the draft before allowing file actions and restores it without writing the note", async () => {
+    vi.mocked(platform.loadRecovery).mockResolvedValue([draft]);
+    render(<App />);
+    const restore = await screen.findByRole("button", {
+      name: "Restore draft",
+    });
+    press("n");
+    expect(tabs()).toEqual(["Untitled"]);
+    expect(platform.persistRecovery).not.toHaveBeenCalled();
+    fireEvent.click(restore);
+    expect(editor()).toHaveValue("recovered text");
+    expect(screen.getByText("Edited")).toBeTruthy();
+    expect(platform.writeTextFile).not.toHaveBeenCalled();
+    fireEvent(window, new Event("blur"));
+    await waitFor(() =>
+      expect(platform.persistRecovery).toHaveBeenCalledWith([draft]),
+    );
+  });
+
+  it("restores several notes, each in its own tab", async () => {
+    vi.mocked(platform.loadRecovery).mockResolvedValue([
+      draft,
+      { ...draft, path: null, name: "Untitled.md", content: "loose idea" },
+    ]);
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Restore draft" }),
+    );
+    expect(tabs()).toEqual([
+      "note (unsaved changes)",
+      "Untitled (unsaved changes)",
+    ]);
+    expect(editor()).toHaveValue("loose idea");
+  });
+
+  it("does not let last session's files replace a restored draft", async () => {
+    disk["/note.md"] = "old text";
+    vi.mocked(platform.loadPreferences).mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      openFiles: ["/note.md"],
+      activeFile: "/note.md",
+    });
+    vi.mocked(platform.loadRecovery).mockResolvedValue([draft]);
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Restore draft" }),
+    );
+    await act(async () => {});
+    expect(tabs()).toEqual(["note (unsaved changes)"]);
+    expect(editor()).toHaveValue("recovered text");
+  });
+
+  it("keeps the offered draft when the window closes before a decision", async () => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    vi.mocked(platform.loadRecovery).mockResolvedValue([draft]);
+    render(<App />);
+    await screen.findByRole("button", { name: "Restore draft" });
+    const preventDefault = vi.fn();
+    await act(async () => native.onClose!({ preventDefault }));
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(native.destroy).toHaveBeenCalledOnce();
+    expect(platform.persistRecovery).not.toHaveBeenCalled();
+    expect(platform.writeTextFile).not.toHaveBeenCalled();
+  });
+
+  it("discards only the recovery copy", async () => {
+    vi.mocked(platform.loadRecovery).mockResolvedValue([draft]);
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Discard draft" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Recover unsaved note" }),
+      ).toBeNull(),
+    );
+    expect(platform.persistRecovery).toHaveBeenCalledWith([]);
+    expect(platform.writeTextFile).not.toHaveBeenCalled();
+    expect(editor()).toHaveValue("");
+  });
+
+  it("never writes drafts over a recovery file it could not read", async () => {
+    vi.mocked(platform.loadRecovery).mockRejectedValue(
+      new Error("The recovery draft is damaged."),
+    );
+    await renderReady();
+    expect(screen.getByRole("alert")).toHaveTextContent("damaged");
+    type("new text");
+    fireEvent(window, new Event("blur"));
+    await act(async () => {});
+    expect(platform.persistRecovery).not.toHaveBeenCalled();
+  });
+
+  it("writes the latest drafts of all tabs and clears them after saving", async () => {
+    vi.mocked(platform.chooseSavePath).mockResolvedValue("/saved.md");
+    await renderReady();
+    type("first");
+    press("n");
+    type("second");
+    await waitFor(() =>
+      expect(platform.persistRecovery).toHaveBeenLastCalledWith([
+        expect.objectContaining({ content: "first" }),
+        expect.objectContaining({ content: "second" }),
+      ]),
+    );
+    press("s");
+    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
+    await waitFor(() =>
+      expect(platform.persistRecovery).toHaveBeenLastCalledWith([
+        expect.objectContaining({ content: "first" }),
+      ]),
+    );
+  });
+});
+
+describe("closing the window", () => {
+  beforeEach(() => vi.mocked(platform.isTauri).mockReturnValue(true));
+
+  /** Starts closing. The result settles once every question is answered. */
+  function closeWindow() {
+    let closing!: Promise<void>;
+    act(() => {
+      closing = native.onClose!({ preventDefault: vi.fn() });
+    });
+    return async () => {
+      await act(async () => {
+        await closing;
+      });
+    };
+  }
+
+  it("clears recovery before a confirmed close", async () => {
+    await renderReady();
+    type("draft");
+    const closed = closeWindow();
+    await screen.findByRole("alertdialog");
+    fireEvent.click(answer("Discard"));
+    await closed();
+    expect(platform.persistRecovery).toHaveBeenLastCalledWith([]);
+    expect(native.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("closes at once when everything is saved, and is allowed to", async () => {
+    disk["/a.md"] = "text a";
+    await renderReady({ openFiles: ["/a.md"] });
+    await closeWindow()();
+    expect(native.destroy).toHaveBeenCalledOnce();
+    // Tauri refuses this call without a permission, which mocks cannot show.
+    const capabilities: string = readFileSync(
+      "src-tauri/capabilities/default.json",
+      "utf8",
+    );
+    expect(capabilities).toContain('"core:window:allow-destroy"');
+  });
+
+  it("asks about every unsaved tab, and one Cancel keeps the window open", async () => {
+    await renderReady();
+    type("first");
+    await chooseMenu("new");
+    type("second");
+    const closed = closeWindow();
+    await screen.findByRole("alertdialog");
+    expect(editor()).toHaveValue("first");
+    await act(async () => fireEvent.click(answer("Discard")));
+    await screen.findByRole("alertdialog");
+    expect(editor()).toHaveValue("second");
+    await act(async () => fireEvent.click(answer("Cancel")));
+    await closed();
+    expect(native.destroy).not.toHaveBeenCalled();
+    // Choosing Discard counts only if the window really closes.
+    expect(tabs()).toEqual([
+      "Untitled (unsaved changes)",
+      "Untitled (unsaved changes)",
+    ]);
+    fireEvent(window, new Event("blur"));
+    await waitFor(() =>
+      expect(platform.persistRecovery).toHaveBeenLastCalledWith([
+        expect.objectContaining({ content: "first" }),
+        expect.objectContaining({ content: "second" }),
+      ]),
+    );
+  });
+
+  it("keeps the drafts when the window refuses to close", async () => {
+    await renderReady();
+    type("draft");
+    native.destroy.mockRejectedValue("not allowed");
+    const closed = closeWindow();
+    await screen.findByRole("alertdialog");
+    fireEvent.click(answer("Discard"));
+    await closed();
+    expect(await screen.findByRole("alert")).toHaveTextContent("not allowed");
+    expect(platform.persistRecovery).toHaveBeenLastCalledWith([
+      expect.objectContaining({ content: "draft" }),
+    ]);
+  });
+});
+
+describe("changes by other apps", () => {
+  const focusWindow = () =>
+    act(async () => {
+      fireEvent(window, new Event("focus"));
+    });
+
+  beforeEach(() => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    disk["/note.md"] = "original";
+  });
+
+  async function renderNote() {
+    await renderReady({ openFiles: ["/note.md"], activeFile: "/note.md" });
+    await waitFor(() => expect(editor()).toHaveValue("original"));
+  }
+
+  it("follows the file while there is nothing unsaved", async () => {
+    await renderNote();
+    disk["/note.md"] = "edited in Obsidian";
+    await focusWindow();
+    await waitFor(() => expect(editor()).toHaveValue("edited in Obsidian"));
+    expect(
+      screen.queryByRole("region", { name: "File changed on disk" }),
+    ).toBeNull();
+    expect(screen.queryByText("Edited")).toBeNull();
+    // Saving afterwards must build on the new version, not on the old one.
+    type("edited in Obsidian and here");
+    await chooseMenu("save");
+    await waitFor(() =>
+      expect(disk["/note.md"]).toBe("edited in Obsidian and here"),
+    );
+  });
+
+  it("keeps local edits and requires Save As after acknowledging an external change", async () => {
+    await renderNote();
+    type("my edits");
+    disk["/note.md"] = "external";
+    await focusWindow();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Keep my changes" }),
+    );
+    expect(editor()).toHaveValue("my edits");
+    await chooseMenu("save");
+    await waitFor(() => expect(platform.chooseSavePath).toHaveBeenCalled());
+    expect(platform.writeTextFile).not.toHaveBeenCalled();
+    await focusWindow();
+    expect(
+      screen.queryByRole("region", { name: "File changed on disk" }),
+    ).toBeNull();
+    expect(disk["/note.md"]).toBe("external");
+  });
+
+  it("offers a choice when saving finds a newer version", async () => {
+    await renderNote();
+    type("my edits");
+    disk["/note.md"] = "external";
+    await chooseMenu("save");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "changed on disk",
+    );
+    expect(
+      await screen.findByRole("region", { name: "File changed on disk" }),
+    ).toBeTruthy();
+    expect(disk["/note.md"]).toBe("external");
+    expect(editor()).toHaveValue("my edits");
+  });
+
+  it("requires confirmation before reloading over unsaved edits", async () => {
+    await renderNote();
+    type("local");
+    disk["/note.md"] = "external";
+    await focusWindow();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reload from disk" }),
+    );
+    await screen.findByRole("alertdialog");
+    await act(async () => fireEvent.click(answer("Cancel")));
+    expect(editor()).toHaveValue("local");
+    fireEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+    await screen.findByRole("alertdialog");
+    await act(async () => fireEvent.click(answer("Discard")));
+    await waitFor(() => expect(editor()).toHaveValue("external"));
+  });
+
+  it("keeps the text of a note whose file disappeared", async () => {
+    await renderNote();
+    delete disk["/note.md"];
+    await focusWindow();
+    expect(
+      await screen.findByRole("region", { name: "File changed on disk" }),
+    ).toBeTruthy();
+    expect(editor()).toHaveValue("original");
+  });
+});
+
+describe("starting", () => {
+  it("brings back the notes from last time and skips missing ones", async () => {
+    Object.assign(disk, { "/a.md": "text a", "/c.md": "text c" });
+    await renderReady({
+      openFiles: ["/a.md", "/gone.md", "/c.md"],
+      activeFile: "/a.md",
+    });
+    await waitFor(() => expect(tabs()).toEqual(["a", "c"]));
+    expect(editor()).toHaveValue("text a");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens files sent by Finder, at the start and later on", async () => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    Object.assign(disk, { "/a.md": "text a", "/b.md": "text b" });
+    vi.mocked(platform.takeOpenedPaths).mockResolvedValueOnce([
+      { path: "/a.md", isFolder: false },
+    ]);
+    await renderReady();
+    await waitFor(() => expect(tabs()).toEqual(["a"]));
+    type("text a, edited");
+    vi.mocked(platform.takeOpenedPaths).mockResolvedValueOnce([
+      { path: "/b.md", isFolder: false },
+    ]);
+    await act(async () =>
+      native.listeners.get("paths-opened")!({ payload: null }),
+    );
+    await waitFor(() => expect(tabs()).toEqual(["a (unsaved changes)", "b"]));
+    expect(editor()).toHaveValue("text b");
+  });
+});
+
+describe("a folder of notes", () => {
+  const note = (relative: string) => ({
+    path: `/vault/${relative}`,
+    relative,
+    kind: "note" as const,
+  });
+
+  beforeEach(() => {
+    vi.mocked(platform.listVault).mockResolvedValue({
+      root: "/vault",
+      name: "vault",
+      files: [note("Home.md"), note("Projects/Garden.md")],
+      truncated: false,
+    });
+    Object.assign(disk, {
+      "/vault/Home.md": "home text",
+      "/vault/Projects/Garden.md": "garden text",
+    });
+  });
+
+  it("shows text and code files without the tools for notes", async () => {
+    vi.mocked(platform.listVault).mockResolvedValue({
+      root: "/vault",
+      name: "vault",
+      files: [
+        note("Home.md"),
+        { ...note("main.rs"), kind: "text" },
+        { ...note("photo.png"), kind: "image" },
+      ],
+      truncated: false,
+    });
+    disk["/vault/main.rs"] = "// # Not a heading\nfn main() {}";
+    await renderReady({ vaultPath: "/vault", viewMode: "preview" });
+    expect(screen.queryByText("photo.png")).toBeNull();
+    fireEvent.click(await screen.findByText("main.rs"));
+    // Reading view is chosen, but there is nothing to render in a program.
+    await waitFor(() => expect(editor()).toHaveValue(disk["/vault/main.rs"]));
+    expect(screen.queryByLabelText("Markdown preview")).toBeNull();
+    expect(screen.queryByLabelText(/^View mode/)).toBeNull();
+    expect(await screen.findByText("2 lines")).toBeTruthy();
+
+    type("fn main() { run(); }");
+    press("s");
+    await waitFor(() =>
+      expect(disk["/vault/main.rs"]).toBe("fn main() { run(); }"),
+    );
+    // The chosen view is still there for the next note.
+    fireEvent.click(screen.getByText("Home"));
+    expect(await screen.findByLabelText("Markdown preview")).toBeTruthy();
+  });
+
+  it("keeps a named note that is still empty", async () => {
+    await renderReady({ vaultPath: "/vault" });
+    await screen.findByText("Home");
+    press("o");
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "Brand new" },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(tabs()).toEqual(["Brand new"]);
+    press("t");
+    expect(tabs()).toEqual(["Brand new", "Untitled"]);
+  });
+
+  it("keeps links of a note from elsewhere out of the open folder", async () => {
+    disk["/other/Log.md"] = "See [[Home]]";
+    disk["/other/Home.md"] = "the other home";
+    await renderReady({ vaultPath: "/vault", viewMode: "preview" });
+    await screen.findByText("Projects");
+    vi.mocked(platform.chooseFile).mockResolvedValueOnce("/other/Log.md");
+    press("o", { shiftKey: true });
+    fireEvent.click(
+      await screen.findByText("See [[Home]]", { selector: "div" }),
+    );
+    expect(
+      await screen.findByText("the other home", { selector: "div" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("home text")).toBeNull();
+  });
+
+  it("starts Save As beside the file after it was saved", async () => {
+    await renderReady({ vaultPath: "/vault" });
+    await screen.findByText("Home");
+    press("t");
+    type("idea");
+    vi.mocked(platform.chooseSavePath).mockResolvedValueOnce("/other/Idea.md");
+    press("s");
+    await waitFor(() => expect(tabs()).toEqual(["Idea"]));
+    press("s", { shiftKey: true });
+    await waitFor(() =>
+      expect(platform.chooseSavePath).toHaveBeenLastCalledWith(
+        "Idea.md",
+        "/other",
+      ),
+    );
+  });
+
+  it("opens a new tab for writing, also from the reading view", async () => {
+    await renderReady({ viewMode: "preview" });
+    press("t");
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Markdown preview")).toBeNull(),
+    );
+  });
+
+  it("browses notes in one tab, with a way back", async () => {
+    await renderReady({ vaultPath: "/vault" });
+    fireEvent.click(await screen.findByText("Home"));
+    await waitFor(() => expect(editor()).toHaveValue("home text"));
+    fireEvent.click(screen.getByText("Projects"));
+    fireEvent.click(await screen.findByText("Garden"));
+    await waitFor(() => expect(editor()).toHaveValue("garden text"));
+    expect(tabs()).toEqual(["Garden"]);
+    expect(document.querySelector(".view-title")).toHaveTextContent(
+      "Projects / Garden",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(editor()).toHaveValue("home text"));
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(editor()).toHaveValue("garden text"));
+  });
+
+  it("shows the Obsidian vault around a note opened on its own", async () => {
+    vi.mocked(platform.findVaultRoot).mockResolvedValue("/vault");
+    await renderReady({ openFiles: ["/vault/Home.md"] });
+    expect(await screen.findByRole("button", { name: "vault" })).toBeTruthy();
+    expect(platform.listVault).toHaveBeenCalledWith("/vault");
+  });
+
+  it("searches all notes and opens a result", async () => {
+    vi.mocked(platform.searchVault).mockResolvedValue([
+      {
+        path: "/vault/Projects/Garden.md",
+        relative: "Projects/Garden.md",
+        matches: [{ line: 1, text: "garden text" }],
+      },
+    ]);
+    const user = userEvent.setup();
+    await renderReady({ vaultPath: "/vault" });
+    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search in all notes" }),
+      "garden",
+    );
+    expect(await screen.findByText("1 result in 1 note")).toBeTruthy();
+    expect(platform.searchVault).toHaveBeenLastCalledWith("/vault", "garden");
+    await user.click(
+      document.querySelector<HTMLElement>(".search-hit button")!,
+    );
+    await waitFor(() => expect(editor()).toHaveValue("garden text"));
+  });
+});
+
+describe("naming a note", () => {
+  it("uses the name in the tab and suggests it when saving", async () => {
+    vi.mocked(platform.chooseSavePath).mockResolvedValue("/notes/Trip.md");
+    await renderReady();
+    fireEvent.change(screen.getByLabelText("Note name"), {
+      target: { value: "Trip" },
+    });
+    expect(tabs()).toEqual(["Trip"]);
+    type("packing");
+    press("s");
+    await waitFor(() => expect(disk["/notes/Trip.md"]).toBe("packing"));
+    expect(platform.chooseSavePath).toHaveBeenCalledWith("Trip.md", null);
+    // A file keeps its name, because other notes may link to it.
+    expect(screen.queryByLabelText("Note name")).toBeNull();
+  });
+
+  it("does not replace a note that only has a name so far", async () => {
+    disk["/notes/a.md"] = "a";
+    await renderReady();
+    fireEvent.change(screen.getByLabelText("Note name"), {
+      target: { value: "Trip" },
+    });
+    await openFile("/notes/a.md");
+    expect(tabs()).toEqual(["Trip", "a"]);
+  });
+});
+
+describe("the ribbon", () => {
+  it("is hidden until it is turned on, and Settings stay in the sidebar", async () => {
+    const user = userEvent.setup();
+    await renderReady();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("switch", { name: "Show ribbon" }));
+    const ribbon = screen.getByRole("navigation", { name: "Quick actions" });
+    expect(within(ribbon).queryByRole("button", { name: "Settings" })).toBe(
+      null,
+    );
+    await waitFor(() =>
+      expect(platform.persistPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ribbonOpen: true }),
+      ),
+    );
+  });
+});
+
+describe("changing hotkeys", () => {
+  const openHotkeys = async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("tab", { name: "Hotkeys" }));
+    return user;
+  };
+  const change = (name: string) =>
+    screen.getByRole("button", {
+      name: new RegExp(`^Change the hotkey for ${name}, now`),
+    });
+
+  it("records a new hotkey and uses it at once", async () => {
+    await renderReady();
+    const user = await openHotkeys();
+    await user.click(change("Toggle left sidebar"));
+    press("j");
+    expect(document.querySelector(".sidebar")).toBeTruthy();
+    expect(change("Toggle left sidebar")).toHaveTextContent("Ctrl+J");
+    press("j");
+    await waitFor(() => expect(document.querySelector(".sidebar")).toBeNull());
+    await waitFor(() =>
+      expect(platform.persistPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({ hotkeys: { "toggle-sidebar": "Mod+J" } }),
+      ),
+    );
+  });
+
+  it("asks before taking a hotkey from another command", async () => {
+    await renderReady();
+    const user = await openHotkeys();
+    await user.click(change("Toggle outline"));
+    press("n");
+    expect(tabs()).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Create new note");
+    expect(change("Create new note")).toHaveTextContent("Ctrl+N");
+    await user.click(screen.getByText("Use it here instead"));
+    expect(change("Create new note")).toHaveTextContent("None");
+    expect(change("Toggle outline")).toHaveTextContent("Ctrl+N");
+  });
+
+  it("formats text only while the note has the focus", async () => {
+    await renderReady();
+    press("b");
+    expect(format).not.toHaveBeenCalled();
+    editor().focus();
+    press("b");
+    await waitFor(() => expect(format).toHaveBeenCalledWith("bold"));
+  });
+});
+
+describe("opening a note in Obsidian", () => {
+  beforeEach(() => {
+    disk["/vault/Home.md"] = "home text";
+    vi.mocked(platform.listVault).mockResolvedValue({
+      root: "/vault",
+      name: "vault",
+      files: [],
+      truncated: false,
+    });
+  });
+  const run = async (label: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: label }));
+  };
+
+  it("saves unsaved text first", async () => {
+    vi.mocked(platform.findVaultRoot).mockResolvedValue("/vault");
+    await renderReady({ openFiles: ["/vault/Home.md"] });
+    showTab("Home");
+    type("newer text");
+    await run("Save and open in Obsidian");
+    await waitFor(() =>
+      expect(platform.openInObsidian).toHaveBeenCalledWith("/vault/Home.md"),
+    );
+    expect(disk["/vault/Home.md"]).toBe("newer text");
+  });
+
+  it("explains why a note outside of a vault cannot be opened", async () => {
+    await renderReady({ openFiles: ["/vault/Home.md"] });
+    showTab("Home");
+    await run("Open in Obsidian");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Settings → Obsidian",
+    );
+    expect(platform.openInObsidian).not.toHaveBeenCalled();
+  });
+
+  it("recognises a vault added in the settings", async () => {
+    vi.mocked(platform.chooseFolder).mockResolvedValue("/vault");
+    await renderReady({ openFiles: ["/vault/Home.md"] });
+    showTab("Home");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Obsidian" }));
+    fireEvent.click(screen.getByText("Add vault…"));
+    expect(await screen.findByText("/vault")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    await run("Open in Obsidian");
+    await waitFor(() =>
+      expect(platform.openInObsidian).toHaveBeenCalledWith("/vault/Home.md"),
     );
   });
 });

@@ -2,37 +2,37 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
 
-const MAX_DOCUMENT_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_DOCUMENT_BYTES: u64 = 16 * 1024 * 1024;
 const MARKDOWN_EXTENSIONS: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MarkdownDocument {
+pub struct TextDocument {
     path: String,
     name: String,
     contents: String,
     revision: String,
 }
 
-fn validate_markdown_path(path: &Path) -> Result<(), String> {
-    let extension = path
-        .extension()
+pub fn is_markdown(path: &Path) -> bool {
+    path.extension()
         .and_then(|value| value.to_str())
-        .map(str::to_lowercase);
+        .is_some_and(|value| MARKDOWN_EXTENSIONS.contains(&value.to_lowercase().as_str()))
+}
 
-    if extension
-        .as_deref()
-        .is_some_and(|value| MARKDOWN_EXTENSIONS.contains(&value))
-    {
-        Ok(())
-    } else {
-        Err("Pero supports Markdown files (.md, .markdown, .mdown, or .mkd).".into())
-    }
+/// Some Windows programs start text files with this invisible mark.
+const BYTE_ORDER_MARK: &[u8] = "\u{feff}".as_bytes();
+
+fn starts_with_mark(path: &Path) -> bool {
+    let mut start = [0; BYTE_ORDER_MARK.len()];
+    fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut start))
+        .is_ok_and(|_| start == BYTE_ORDER_MARK)
 }
 
 fn revision_for_bytes(contents: &[u8]) -> String {
@@ -46,14 +46,14 @@ fn document_from_path(
     path: &Path,
     contents: String,
     revision: String,
-) -> Result<MarkdownDocument, String> {
+) -> Result<TextDocument, String> {
     let canonical = fs::canonicalize(path)
         .map_err(|error| format!("Could not resolve the file path: {error}"))?;
     let name = canonical
         .file_name()
         .map(|value| value.to_string_lossy().into_owned())
         .ok_or_else(|| "The selected path does not have a file name.".to_string())?;
-    Ok(MarkdownDocument {
+    Ok(TextDocument {
         path: canonical.to_string_lossy().into_owned(),
         name,
         contents,
@@ -61,9 +61,8 @@ fn document_from_path(
     })
 }
 
-pub fn read(path: &str) -> Result<MarkdownDocument, String> {
+pub fn read(path: &str) -> Result<TextDocument, String> {
     let path = PathBuf::from(path);
-    validate_markdown_path(&path)?;
     let metadata = fs::metadata(&path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             "The file was not found. It may have been moved or deleted.".to_string()
@@ -79,6 +78,11 @@ pub fn read(path: &str) -> Result<MarkdownDocument, String> {
     }
 
     let bytes = fs::read(&path).map_err(|error| format!("Could not read the file: {error}"))?;
+    // The name says little about what is inside, so look at the contents.
+    // Pictures, programs and the like contain zero bytes. Text never does.
+    if bytes.contains(&0) {
+        return Err("This is not a text file. Pero did not modify it.".into());
+    }
     let revision = revision_for_bytes(&bytes);
     let mut contents = String::from_utf8(bytes)
         .map_err(|_| "This file is not valid UTF-8 text. Pero did not modify it.".to_string())?;
@@ -154,8 +158,7 @@ pub fn write_from_document(
     contents: &str,
     expected_revision: Option<&str>,
     current_document_path: Option<&str>,
-) -> Result<MarkdownDocument, String> {
-    validate_markdown_path(Path::new(path))?;
+) -> Result<TextDocument, String> {
     let destination = if Path::new(path).exists() {
         fs::canonicalize(path).map_err(|error| error.to_string())?
     } else {
@@ -182,21 +185,23 @@ pub fn write(
     path: &str,
     contents: &str,
     expected_revision: Option<&str>,
-) -> Result<MarkdownDocument, String> {
+) -> Result<TextDocument, String> {
     if contents.len() as u64 > MAX_DOCUMENT_BYTES {
         return Err("This note is larger than Pero's 16 MB safety limit.".into());
     }
     let path = PathBuf::from(path);
-    validate_markdown_path(&path)?;
 
     ensure_revision_matches(&path, expected_revision)?;
 
-    atomic_write(&path, contents.as_bytes(), expected_revision)?;
-    document_from_path(
-        &path,
-        contents.to_string(),
-        revision_for_bytes(contents.as_bytes()),
-    )
+    // `read` hides the mark from the editor. Put it back if the file had one.
+    let mut bytes = Vec::new();
+    if starts_with_mark(&path) {
+        bytes.extend_from_slice(BYTE_ORDER_MARK);
+    }
+    bytes.extend_from_slice(contents.as_bytes());
+
+    atomic_write(&path, &bytes, expected_revision)?;
+    document_from_path(&path, contents.to_string(), revision_for_bytes(&bytes))
 }
 
 #[cfg(test)]
@@ -259,13 +264,41 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_markdown_files() {
+    fn opens_and_saves_any_text_file() {
         let directory = tempdir().unwrap();
-        let path = directory.path().join("note.txt");
-        fs::write(&path, "text").unwrap();
+        for name in ["todo.txt", "main.rs", "Makefile", ".gitignore"] {
+            let path = directory.path().join(name);
+            fs::write(&path, "first").unwrap();
+            let opened = read(path.to_str().unwrap()).unwrap();
+            assert_eq!(opened.name, name);
+            write(path.to_str().unwrap(), "second", Some(&opened.revision)).unwrap();
+            assert_eq!(fs::read_to_string(path).unwrap(), "second");
+        }
+    }
+
+    #[test]
+    fn rejects_files_that_are_not_text() {
+        let directory = tempdir().unwrap();
+        // The name does not matter, only what is inside.
+        let path = directory.path().join("picture.txt");
+        fs::write(&path, b"PNG\0\0data").unwrap();
         assert!(read(path.to_str().unwrap())
             .unwrap_err()
-            .contains("Markdown"));
+            .contains("not a text file"));
+    }
+
+    #[test]
+    fn keeps_the_byte_order_mark_of_a_file() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("windows.txt");
+        fs::write(&path, "\u{feff}first").unwrap();
+        let opened = read(path.to_str().unwrap()).unwrap();
+        assert_eq!(opened.contents, "first");
+        let saved = write(path.to_str().unwrap(), "second", Some(&opened.revision)).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "\u{feff}second");
+        // The new revision has to fit the file, or the next save would fail.
+        write(path.to_str().unwrap(), "third", Some(&saved.revision)).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "\u{feff}third");
     }
 
     #[test]

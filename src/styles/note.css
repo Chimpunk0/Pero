@@ -1,0 +1,701 @@
+/* How a note looks. The first half is shared by Live and Preview, so text
+   does not jump when switching between them. */
+
+.markdown-body,
+.cm-live-preview .cm-scroller,
+.inline-title {
+  font-family: var(--font-text);
+  font-size: var(--writing-font-size, 16px);
+  line-height: 1.5;
+}
+
+.preview-content {
+  max-width: calc(var(--writing-width, 700px) + 2 * var(--page-padding));
+  margin: 0 auto;
+  padding: 32px var(--page-padding) 40vh;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+.preview-empty {
+  color: var(--text-faint);
+  font-size: var(--writing-font-size, 16px);
+}
+
+.inline-title {
+  /* Padding, not margin: CodeMirror does not count margins when it works out
+     which line was clicked. */
+  padding-bottom: 0.45em;
+  font-size: calc(var(--writing-font-size, 16px) * 1.802);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+/* The name of a note without a file can be typed right here. */
+input.inline-title {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 0.45em;
+  border: 0;
+  outline: none;
+  color: inherit;
+  background: none;
+  font-family: inherit;
+  caret-color: var(--caret);
+}
+
+/* Headings */
+
+:is(.markdown-body h1, .cm-live-h1) {
+  --heading-size: 1.802em;
+  --heading-weight: 700;
+}
+:is(.markdown-body h2, .cm-live-h2) {
+  --heading-size: 1.602em;
+  --heading-weight: 680;
+}
+:is(.markdown-body h3, .cm-live-h3) {
+  --heading-size: 1.424em;
+  --heading-weight: 660;
+}
+:is(.markdown-body h4, .cm-live-h4) {
+  --heading-size: 1.266em;
+  --heading-weight: 640;
+}
+:is(.markdown-body h5, .cm-live-h5) {
+  --heading-size: 1.125em;
+  --heading-weight: 620;
+}
+:is(.markdown-body h6, .cm-live-h6) {
+  --heading-size: 1em;
+  --heading-weight: 600;
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6),
+.cm-live-preview .cm-line.cm-live-heading {
+  font-size: var(--heading-size);
+  font-weight: var(--heading-weight);
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.cm-live-preview .cm-line.cm-live-heading {
+  padding: 0.35em 0 0.15em;
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.35em 0 0.6em;
+}
+
+/* Blocks */
+
+.markdown-body {
+  overflow-wrap: break-word;
+}
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body :is(p, ul, ol, blockquote, pre, dl) {
+  margin: 0 0 1em;
+}
+.markdown-body :is(ul, ol) {
+  padding-left: 1.7em;
+}
+.markdown-body li > :is(ul, ol, p) {
+  margin-bottom: 0;
+}
+.markdown-body li {
+  padding: 0.1em 0;
+}
+.markdown-body li::marker {
+  color: var(--text-faint);
+}
+.markdown-body blockquote,
+.cm-live-preview .cm-live-quote {
+  border-left: 2px solid var(--accent);
+  padding-left: 22px;
+}
+.markdown-body blockquote {
+  margin-left: 0;
+  margin-right: 0;
+}
+.markdown-body hr {
+  margin: 1.6em 0;
+  border: 0;
+  border-top: 2px solid var(--border);
+}
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+.missing-image {
+  display: inline-block;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  background: var(--background-alt);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+/* Inline text */
+
+:is(.markdown-body, .cm-live-preview)
+  :is(a, .internal-link, .external-link, .cm-live-link) {
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+:is(.markdown-body, .cm-live-preview) .internal-link:hover,
+:is(.markdown-body, .cm-live-preview) .external-link:hover {
+  color: var(--accent-hover);
+}
+:is(.markdown-body, .cm-live-preview) .internal-link.is-unresolved {
+  opacity: 0.65;
+}
+.internal-embed::before {
+  content: "↳ ";
+  text-decoration: none;
+}
+mark,
+.cm-live-highlight {
+  color: inherit;
+  background: var(--highlight);
+}
+:is(.markdown-body, .cm-live-preview) :is(.tag, .cm-live-tag) {
+  padding: 0.2em 0.6em 0.25em;
+  border-radius: 2em;
+  color: var(--text-accent);
+  background: var(--accent-soft);
+  font-size: 0.875em;
+  text-decoration: none;
+  cursor: pointer;
+}
+:is(.markdown-body, .cm-live-preview) :is(.tag, .cm-live-tag):hover {
+  background: var(--accent-soft-hover);
+}
+.markdown-body code,
+.cm-live-preview .cm-live-code {
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  color: var(--code);
+  background: var(--code-background);
+  font-family: var(--font-monospace);
+  font-size: 0.875em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.markdown-body pre {
+  overflow-x: auto;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--code-background);
+  font-family: var(--font-monospace);
+  font-size: 0.875em;
+  line-height: 1.6;
+}
+.markdown-body pre code {
+  padding: 0;
+  color: var(--text-normal);
+  background: none;
+  font-size: 1em;
+}
+
+/* Tasks */
+
+.cm-live-checkbox,
+.task-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 0.45em 0 0;
+  border: 1px solid var(--text-faint);
+  border-radius: 4px;
+  vertical-align: -0.14em;
+  background: transparent;
+}
+.cm-live-checkbox:hover {
+  border-color: var(--text-muted);
+}
+:is(.cm-live-checkbox, .task-checkbox):checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+:is(.cm-live-checkbox, .task-checkbox):checked::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 9px;
+  margin: 1px 0 0 4.5px;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg);
+}
+.markdown-body .task-item {
+  list-style: none;
+}
+.markdown-body .task-item > .task-checkbox,
+.markdown-body .task-item > p:first-of-type > .task-checkbox {
+  margin-left: -1.55em;
+}
+.markdown-body .task-complete,
+.cm-live-preview .cm-live-task-checked {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+/* Tables */
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0 0 1em;
+  overscroll-behavior-x: contain;
+}
+.markdown-body table {
+  border-collapse: collapse;
+}
+.markdown-body :is(th, td) {
+  min-width: 5em;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.markdown-body th {
+  font-weight: 600;
+}
+.markdown-body [align="center"] {
+  text-align: center;
+}
+.markdown-body [align="right"] {
+  text-align: right;
+}
+
+/* Tables that can be edited in place */
+
+.table-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  /* Room for the buttons that add a row or a column. */
+  padding: 2px 22px 22px 0;
+}
+.table-frame .table-scroll {
+  margin: 0;
+}
+.table-frame td.is-editing,
+.table-frame th.is-editing {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.table-field-box {
+  position: relative;
+}
+.table-field-size {
+  display: block;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.table-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  overflow: hidden;
+  resize: none;
+  color: inherit;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  caret-color: var(--caret);
+  overflow-wrap: anywhere;
+}
+.table-add {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: var(--hover);
+  font: 14px/1 var(--font-interface);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.table-frame:is(:hover, :focus-within) .table-add {
+  opacity: 0.7;
+}
+.table-frame .table-add:hover {
+  background: var(--pressed);
+  opacity: 1;
+}
+.table-add-column {
+  top: 2px;
+  right: 2px;
+  bottom: 22px;
+  width: 16px;
+}
+.table-add-row {
+  right: 22px;
+  bottom: 2px;
+  left: 0;
+  height: 16px;
+}
+
+/* Callouts */
+
+.callout {
+  --callout: var(--blue);
+  margin: 0 0 1em;
+  padding: 12px 14px 12px 20px;
+  border-radius: 5px;
+  background: rgba(var(--callout), 0.1);
+}
+.callout-abstract,
+.callout-tip {
+  --callout: var(--cyan);
+}
+.callout-success {
+  --callout: var(--green);
+}
+.callout-question,
+.callout-warning {
+  --callout: var(--orange);
+}
+.callout-failure,
+.callout-danger,
+.callout-bug {
+  --callout: var(--red);
+}
+.callout-example {
+  --callout: var(--purple);
+}
+.callout-quote {
+  --callout: var(--gray);
+}
+.callout-title {
+  display: flex;
+  gap: 8px;
+  color: rgb(var(--callout));
+  font-weight: 600;
+  line-height: 1.3;
+}
+.callout-title .icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin-top: 0.08em;
+  stroke-width: 2;
+}
+.callout-body {
+  margin-top: 0.6em;
+}
+.callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Properties */
+
+.properties {
+  margin: 0 0 1.4em;
+  padding-bottom: 0.7em;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875em;
+}
+.properties dl {
+  display: grid;
+  grid-template-columns: minmax(90px, 9.5em) minmax(0, 1fr);
+  gap: 0.15em 0.75em;
+  margin: 0;
+}
+.properties dt {
+  padding: 0.25em 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+.properties dd {
+  margin: 0;
+  padding: 0.25em 0;
+  overflow-wrap: anywhere;
+}
+.properties .property-empty {
+  color: var(--text-faint);
+}
+.properties :is(.tag, .property-pill) {
+  display: inline-block;
+  padding: 0.05em 0.6em;
+  font-size: 1em;
+}
+.properties .property-pill {
+  border-radius: 2em;
+  background: var(--hover);
+}
+.properties pre {
+  margin: 0;
+}
+
+/* Formulas */
+
+.rendered-math {
+  display: inline-block;
+  max-width: 100%;
+  overflow: auto hidden;
+  vertical-align: middle;
+}
+div.rendered-math {
+  display: block;
+  padding: 8px 0;
+}
+
+/* Text and code files use the whole width. */
+
+.cm-text-file .cm-content {
+  width: auto;
+  max-width: none;
+  padding: 12px 24px 40vh 8px;
+}
+/* Long lines scroll below the line numbers, so those need a background. */
+.cm-text-file .cm-gutters {
+  padding-right: 8px;
+  background: var(--background);
+}
+
+/* Live: Markdown that is only visible around the cursor. */
+
+.cm-live-preview .cm-line {
+  color: var(--text-normal);
+}
+/* Source highlighting must not tint entire headings or code blocks here. */
+.cm-live-preview
+  .cm-line
+  span:not(
+    .cm-placeholder,
+    .cm-live-syntax,
+    .cm-live-link,
+    .cm-live-tag,
+    .cm-live-code,
+    .cm-live-link *
+  ) {
+  color: inherit;
+}
+.cm-live-preview .cm-line .cm-live-link * {
+  color: inherit;
+}
+.cm-live-preview .cm-live-syntax,
+.cm-live-preview .cm-live-syntax * {
+  color: var(--text-faint);
+  font-weight: 400;
+  font-style: normal;
+  text-decoration: none;
+}
+.cm-live-strong {
+  font-weight: 700;
+}
+.cm-live-emphasis {
+  font-style: italic;
+}
+.cm-live-strike {
+  text-decoration: line-through;
+}
+.cm-live-preview .cm-live-list {
+  padding-left: 1.7em;
+  text-indent: -1.2em;
+}
+/* The indent above is for the line only. A formula would lose its left edge. */
+.cm-live-rendered-inline {
+  text-indent: 0;
+}
+.cm-live-bullet {
+  display: inline-block;
+  width: 0.8em;
+  color: var(--text-faint);
+  text-align: center;
+  text-indent: 0;
+}
+.cm-live-preview .cm-line:is(.cm-live-codeblock, .cm-live-table-source) {
+  padding: 0 16px;
+  background: var(--code-background);
+  font-family: var(--font-monospace);
+  font-size: 0.875em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.cm-live-preview .cm-line.cm-live-codeblock-start {
+  padding-top: 12px;
+  border-radius: 6px 6px 0 0;
+}
+.cm-live-preview .cm-line.cm-live-codeblock-end {
+  padding-bottom: 12px;
+  border-radius: 0 0 6px 6px;
+}
+.cm-live-preview .cm-line.cm-live-codeblock-start.cm-live-codeblock-end {
+  border-radius: 6px;
+}
+.cm-live-preview .cm-live-fence {
+  color: var(--text-faint);
+}
+/* Property lines look the same in Live and Source. */
+.cm-editor .cm-line.cm-property-line,
+.cm-editor .cm-line.cm-property-line * {
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: calc(var(--writing-font-size, 16px) * 0.875);
+  font-weight: 400;
+  font-style: normal;
+  text-decoration: none;
+}
+
+.cm-live-rendered-block {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: normal;
+  cursor: text;
+}
+.cm-live-rendered-block > * {
+  margin-bottom: 0;
+}
+.cm-live-rendered-block hr {
+  margin: 0.7em 0;
+}
+.cm-live-properties {
+  padding-bottom: 1.2em;
+}
+
+/* Editor extras */
+
+.cm-editor .cm-content {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused
+  > .cm-scroller
+  > .cm-selectionLayer
+  .cm-selectionBackground {
+  background: var(--selection);
+}
+.cm-editor .cm-content ::selection {
+  background: transparent;
+}
+.cm-editor .cm-placeholder {
+  color: var(--text-faint);
+}
+.cm-editor .cm-matchingBracket,
+.cm-editor.cm-focused .cm-matchingBracket {
+  background: var(--hover);
+}
+.cm-editor .cm-searchMatch {
+  background: var(--highlight);
+}
+.cm-editor .cm-searchMatch-selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.cm-editor .cm-panels {
+  color: var(--text-normal);
+  background: var(--background-alt);
+}
+.cm-editor .cm-panels-top {
+  border-bottom: 1px solid var(--border);
+}
+.cm-editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 36px 8px 12px;
+  font-family: var(--font-interface);
+  font-size: 12px;
+}
+.cm-editor .cm-search br {
+  flex-basis: 100%;
+  content: "";
+}
+.cm-editor .cm-search :is(input, button, label) {
+  margin: 0;
+  font-size: 12px;
+}
+.cm-editor .cm-textfield {
+  flex: 0 1 240px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-normal);
+  background: var(--background-field);
+}
+.cm-editor .cm-button {
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-normal);
+  background: var(--background-raised);
+}
+.cm-editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+.cm-editor .cm-search input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.cm-editor .cm-search [name="close"] {
+  top: 8px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 18px;
+}
+.cm-editor .cm-tooltip {
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--text-normal);
+  background: var(--background-raised);
+  box-shadow: var(--shadow);
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 260px;
+  padding: 5px;
+  font-family: var(--font-interface);
+  font-size: 13px;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  gap: 12px;
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  color: var(--text-normal);
+  background: var(--hover);
+}
+.cm-editor .cm-completionMatchedText {
+  font-weight: 700;
+  text-decoration: none;
+}
+.cm-editor .cm-completionDetail {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-style: normal;
+}

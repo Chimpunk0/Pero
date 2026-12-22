@@ -21,7 +21,9 @@ describe("Markdown links", () => {
     "./note.md",
   ])("never launches an unsupported destination: %s", async (href) => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    await expect(openMarkdownLink(href)).rejects.toThrow("Local note links");
+    await expect(openMarkdownLink(href)).rejects.toThrow(
+      "only opens web and email links",
+    );
     expect(open).not.toHaveBeenCalled();
   });
 });

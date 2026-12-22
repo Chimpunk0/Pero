@@ -1,23 +1,32 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
   defaultKeymap,
   history,
   historyKeymap,
   indentWithTab,
 } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { obsidianMarkdown } from "../lib/obsidian";
-import { livePreviewExtension } from "./livePreview";
-import { openMarkdownLink } from "../lib/links";
+import {
+  deleteMarkupBackward,
+  insertNewlineContinueMarkupCommand,
+  markdown,
+  markdownLanguage,
+} from "@codemirror/lang-markdown";
 import {
   bracketMatching,
-  defaultHighlightStyle,
   HighlightStyle,
   indentOnInput,
+  indentUnit,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { openSearchPanel, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
+import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  Transaction,
+  type Extension,
+} from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -31,104 +40,235 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { insertLink, toggleMark, toggleTask } from "../lib/formatting";
+import { frontmatterLength } from "../lib/frontmatter";
+import { indentationOf } from "../lib/indentation";
+import {
+  DISCONNECTED,
+  noteContext,
+  type NoteContext,
+} from "../lib/noteContext";
+import { obsidianMarkdown } from "../lib/obsidian";
+import type { FormatId } from "../lib/shortcuts";
+import type { LineSeparator } from "../types";
+import { editingState, livePreviewExtension } from "./livePreview";
+import { formatTableCell, insertTable } from "./tableEditor";
+import {
+  focusTitle,
+  noteLinkCompletion,
+  noteTitle,
+  sourceProperties,
+} from "./noteExtensions";
 
 export interface MarkdownEditorHandle {
   focus: () => void;
   find: (replace?: boolean) => void;
+  /** Scrolls to a 1-based line and places the cursor there. */
+  revealLine: (line: number, match?: string) => void;
+  /** Shows a newer version of the note from disk. Not an edit to undo. */
+  setText: (text: string) => void;
+  /** Selects the title, if the note can still be named. */
+  focusTitle: () => boolean;
+  format: (id: FormatId) => void;
 }
 
 interface MarkdownEditorProps {
+  /** The text to start with. Later changes from outside use `setText`. */
   value: string;
   isDark: boolean;
   livePreview: boolean;
+  /** Set for text and code files. They get no Markdown features. */
+  fileName?: string;
+  /** False while another tab is in front. */
+  visible?: boolean;
+  /** Shown above the text, unless undefined. */
+  title?: string;
+  /** Set while the title can be changed. */
+  onRename?: (title: string) => void;
+  context?: NoteContext;
   fontSize?: number;
   writingWidth?: number;
-  lineSeparator?: "\n" | "\r\n" | "\r";
+  lineSeparator?: LineSeparator;
   onChange: (value: string) => void;
-  onLinkError?: (message: string) => void;
 }
 
-const lightHighlight = HighlightStyle.define([
-  { tag: tags.heading, color: "#264f73", fontWeight: "650" },
-  { tag: [tags.link, tags.url], color: "#356c8c" },
+// Colors live in theme.css, so light and dark need no separate styles here.
+const highlightStyle = HighlightStyle.define([
+  { tag: tags.heading, fontWeight: "650" },
+  { tag: [tags.link, tags.url], color: "var(--text-accent)" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strong, fontWeight: "700" },
-  { tag: tags.quote, color: "#6f705f" },
-  { tag: [tags.monospace, tags.atom], color: "#8d4a35" },
-  { tag: tags.comment, color: "#7c7b73" },
-  { tag: tags.meta, color: "#7b5a9b" },
+  { tag: tags.strikethrough, textDecoration: "line-through" },
+  { tag: tags.quote, color: "var(--text-muted)" },
+  { tag: [tags.monospace, tags.atom], color: "var(--code)" },
+  { tag: [tags.comment, tags.meta], color: "var(--text-faint)" },
+  { tag: tags.processingInstruction, color: "var(--text-faint)" },
 ]);
 
-const darkHighlight = HighlightStyle.define([
-  { tag: tags.heading, color: "#9dc8e3", fontWeight: "650" },
-  { tag: [tags.link, tags.url], color: "#83b9d2" },
-  { tag: tags.emphasis, fontStyle: "italic" },
-  { tag: tags.strong, fontWeight: "700" },
-  { tag: tags.quote, color: "#a6aa96" },
-  { tag: [tags.monospace, tags.atom], color: "#e1a78f" },
-  { tag: tags.comment, color: "#8f918c" },
-  { tag: tags.meta, color: "#c3a3dd" },
+const codeHighlightStyle = HighlightStyle.define([
+  { tag: tags.comment, color: "var(--syntax-comment)", fontStyle: "italic" },
+  {
+    tag: [tags.keyword, tags.operatorKeyword, tags.modifier, tags.tagName],
+    color: "var(--syntax-keyword)",
+  },
+  {
+    tag: [tags.string, tags.special(tags.string), tags.regexp],
+    color: "var(--syntax-string)",
+  },
+  {
+    tag: [tags.number, tags.bool, tags.null, tags.atom, tags.escape],
+    color: "var(--syntax-number)",
+  },
+  {
+    tag: [
+      tags.function(tags.variableName),
+      tags.function(tags.propertyName),
+      tags.function(tags.definition(tags.variableName)),
+      tags.macroName,
+    ],
+    color: "var(--syntax-function)",
+  },
+  {
+    tag: [tags.typeName, tags.className, tags.namespace],
+    color: "var(--syntax-type)",
+  },
+  {
+    tag: [
+      tags.propertyName,
+      tags.definition(tags.propertyName),
+      tags.attributeName,
+    ],
+    color: "var(--syntax-property)",
+  },
+  { tag: tags.meta, color: "var(--text-muted)" },
+  { tag: tags.heading, fontWeight: "650" },
+  { tag: tags.link, textDecoration: "underline" },
+  { tag: tags.invalid, color: "rgb(var(--red))" },
 ]);
 
-const editorTheme = (isDark: boolean) => [
-  EditorView.theme(
-    {
-      "&": {
-        height: "100%",
-        backgroundColor: "transparent",
-        color: "var(--text)",
-      },
-      ".cm-scroller": {
-        fontFamily:
-          '"SFMono-Regular", "Cascadia Code", "Roboto Mono", Consolas, monospace',
-        fontSize: "var(--writing-font-size, 16px)",
-        lineHeight: "1.75",
-        overflow: "auto",
-      },
-      ".cm-content": {
-        maxWidth: "var(--writing-width, 820px)",
-        width: "100%",
-        margin: "0 auto",
-        padding: "40px 48px 96px",
-        caretColor: "var(--text)",
-      },
-      ".cm-line": { padding: "0" },
-      ".cm-cursor, .cm-dropCursor": {
-        borderLeftColor: "var(--text)",
-      },
-      ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection":
-        {
-          backgroundColor: isDark ? "#3a4b55" : "#d9e6eb",
-        },
-      ".cm-gutters": {
-        backgroundColor: "transparent",
-        border: "none",
-        color: isDark ? "#656862" : "#aaa99f",
-        paddingLeft: "12px",
-      },
-      ".cm-activeLineGutter": { backgroundColor: "transparent" },
-      ".cm-activeLine": {
-        backgroundColor: isDark ? "#ffffff05" : "#00000004",
-      },
-      ".cm-panels": {
-        backgroundColor: isDark ? "#272824" : "#f0eee8",
-        color: "var(--text)",
-      },
-      ".cm-panels.cm-panels-top": {
-        borderBottom: `1px solid ${isDark ? "#3a3b36" : "#dedbd1"}`,
-      },
-      ".cm-searchMatch": {
-        backgroundColor: isDark ? "#6b5736" : "#f4dc9a",
-      },
-      ".cm-searchMatch.cm-searchMatch-selected": {
-        backgroundColor: isDark ? "#805f31" : "#edca70",
-      },
-      "&.cm-focused": { outline: "none" },
-    },
-    { dark: isDark },
-  ),
-  syntaxHighlighting(isDark ? darkHighlight : lightHighlight),
+const baseTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    backgroundColor: "transparent",
+    color: "var(--text-normal)",
+  },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": {
+    fontFamily: "var(--font-monospace)",
+    fontSize: "calc(var(--writing-font-size, 16px) * 0.92)",
+    lineHeight: "1.6",
+    overflow: "auto",
+  },
+  ".cm-content": {
+    maxWidth: "calc(var(--writing-width, 700px) + 2 * var(--page-padding))",
+    width: "100%",
+    margin: "0 auto",
+    padding: "32px var(--page-padding) 40vh",
+    caretColor: "var(--caret)",
+  },
+  ".cm-line": { padding: "0" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--caret)" },
+  ".cm-gutters": {
+    backgroundColor: "transparent",
+    border: "none",
+    color: "var(--text-faint)",
+    paddingLeft: "12px",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "transparent",
+    color: "var(--text-muted)",
+  },
+  ".cm-activeLine": { backgroundColor: "var(--active-line)" },
+});
+
+// Enter in an empty list item ends the list, as in Obsidian.
+const continueMarkdown = insertNewlineContinueMarkupCommand({
+  nonTightLists: false,
+});
+
+/** Marks text arriving from outside, which must not count as an edit. */
+const externalChange = Annotation.define<boolean>();
+
+function changedPart(before: string, after: string) {
+  let start = 0;
+  const shortest = Math.min(before.length, after.length);
+  while (start < shortest && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (
+    end < shortest - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  )
+    end += 1;
+  return {
+    from: start,
+    to: before.length - end,
+    insert: after.slice(start, after.length - end),
+  };
+}
+
+const modeExtension = (livePreview: boolean, fileName?: string) =>
+  livePreview
+    ? livePreviewExtension
+    : [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightActiveLine(),
+        fileName === undefined ? sourceProperties : [],
+      ];
+
+/** Everything that depends on what kind of text this is. */
+const noteLanguage: Extension = [
+  markdown({
+    base: markdownLanguage,
+    extensions: [obsidianMarkdown],
+    addKeymap: false,
+  }),
+  syntaxHighlighting(highlightStyle),
+  placeholder("Start writing…"),
+  EditorView.lineWrapping,
+  EditorView.contentAttributes.of({ spellcheck: "true" }),
 ];
+
+const PROSE = /\.(txt|text|log)$/i;
+
+function fileLanguage(
+  fileName: string,
+  text: string,
+  language: Extension = [],
+): Extension {
+  const prose = PROSE.test(fileName);
+  return [
+    language,
+    syntaxHighlighting(codeHighlightStyle),
+    indentUnit.of(indentationOf(fileName, text)),
+    EditorState.tabSize.of(4),
+    // Long lines of code are easier to read when they stay in one piece.
+    prose ? EditorView.lineWrapping : [],
+    EditorView.contentAttributes.of({ spellcheck: String(prose) }),
+    EditorView.editorAttributes.of({ class: "cm-text-file" }),
+  ];
+}
+
+const titleExtension = (title?: string, onRename?: (title: string) => void) =>
+  title ? noteTitle(title, onRename) : [];
+
+const formats: Record<FormatId, (view: EditorView) => unknown> = {
+  bold: toggleMark("**"),
+  italic: toggleMark("*"),
+  link: insertLink,
+  "toggle-task": toggleTask,
+  "insert-table": insertTable,
+};
+
+const describeEditor = (livePreview: boolean, fileName?: string) =>
+  EditorView.contentAttributes.of({
+    "aria-label":
+      fileName !== undefined
+        ? "Text editor"
+        : livePreview
+          ? "Markdown live preview editor"
+          : "Markdown source editor",
+  });
 
 export const MarkdownEditor = forwardRef<
   MarkdownEditorHandle,
@@ -138,9 +278,13 @@ export const MarkdownEditor = forwardRef<
     value,
     isDark,
     livePreview,
+    fileName,
+    visible = true,
+    title,
+    onRename,
+    context = DISCONNECTED,
     lineSeparator = "\n",
     onChange,
-    onLinkError,
     fontSize,
     writingWidth,
   },
@@ -149,13 +293,25 @@ export const MarkdownEditor = forwardRef<
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
-  const onLinkErrorRef = useRef(onLinkError);
-  const themeCompartmentRef = useRef(new Compartment());
-  const livePreviewCompartmentRef = useRef(new Compartment());
-  const labelCompartmentRef = useRef(new Compartment());
-
   onChangeRef.current = onChange;
-  onLinkErrorRef.current = onLinkError;
+  const onRenameRef = useRef(onRename);
+  onRenameRef.current = onRename;
+  const canRename = onRename !== undefined;
+  const makeTitle = () =>
+    titleExtension(
+      title,
+      canRename ? (name) => onRenameRef.current?.(name) : undefined,
+    );
+
+  // A compartment is a part of the editor setup that can be swapped later.
+  const compartments = useRef({
+    theme: new Compartment(),
+    language: new Compartment(),
+    mode: new Compartment(),
+    label: new Compartment(),
+    title: new Compartment(),
+    context: new Compartment(),
+  }).current;
 
   useImperativeHandle(ref, () => ({
     focus: () => viewRef.current?.focus(),
@@ -169,77 +325,109 @@ export const MarkdownEditor = forwardRef<
           .querySelector<HTMLInputElement>('.cm-search input[name="replace"]')
           ?.focus();
     },
+    focusTitle: () => viewRef.current !== null && focusTitle(viewRef.current),
+    format: (id) => {
+      const view = viewRef.current;
+      if (!view || formatTableCell(view, id)) return;
+      view.focus();
+      formats[id](view);
+    },
+    revealLine: (number, match) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const { doc } = view.state;
+      const line = doc.line(Math.min(Math.max(number, 1), doc.lines));
+      const found = match
+        ? line.text.toLowerCase().indexOf(match.toLowerCase())
+        : -1;
+      const selection =
+        found >= 0
+          ? {
+              anchor: line.from + found,
+              head: line.from + found + match!.length,
+            }
+          : { anchor: line.to };
+      view.dispatch({
+        selection,
+        effects: EditorView.scrollIntoView(line.from, {
+          y: found >= 0 ? "center" : "start",
+          yMargin: 24,
+        }),
+      });
+      view.focus();
+    },
+    setText: (text) => {
+      const view = viewRef.current;
+      if (!view) return;
+      // Replace only what differs, so the cursor and scroll position stay put
+      // when another app saves a small change to the same note.
+      view.dispatch({
+        changes: changedPart(
+          view.state.doc.toString(),
+          view.state.toText(text).toString(),
+        ),
+        annotations: [
+          externalChange.of(true),
+          Transaction.addToHistory.of(false),
+        ],
+      });
+    },
   }));
 
   useEffect(() => {
     if (!hostRef.current) return;
 
-    const themeCompartment = themeCompartmentRef.current;
+    // Start below the properties, where people want to write.
+    const text = value.replace(/\r\n?/g, "\n");
+    const properties = fileName === undefined ? frontmatterLength(text) : 0;
     const state = EditorState.create({
       doc: value,
+      selection: {
+        anchor: properties && Math.min(properties + 1, text.length),
+      },
       extensions: [
         EditorState.lineSeparator.of(lineSeparator),
-
         history(),
         drawSelection(),
         dropCursor(),
         EditorState.allowMultipleSelections.of(true),
         indentOnInput(),
         bracketMatching(),
+        closeBrackets(),
         rectangularSelection(),
         crosshairCursor(),
-        EditorView.lineWrapping,
-        EditorView.domEventHandlers({
-          click(event) {
-            if (!event.metaKey && !event.ctrlKey) return false;
-            const link = (event.target as Element).closest<HTMLElement>(
-              "[data-live-href]",
-            );
-            if (!link?.dataset.liveHref) return false;
-            event.preventDefault();
-            void openMarkdownLink(link.dataset.liveHref).catch((cause: Error) =>
-              onLinkErrorRef.current?.(cause.message),
-            );
-            return true;
-          },
-        }),
-        markdown({ base: markdownLanguage, extensions: [obsidianMarkdown] }),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        search({ top: true }),
+        compartments.language.of(
+          fileName === undefined ? noteLanguage : fileLanguage(fileName, value),
+        ),
+        // Stays in place for every file, because it does not survive being
+        // removed while somebody types. Code files have no notes to suggest.
+        noteLinkCompletion,
         keymap.of([
+          ...closeBracketsKeymap,
+          { key: "Enter", run: continueMarkdown },
+          { key: "Backspace", run: deleteMarkupBackward },
           indentWithTab,
           ...defaultKeymap,
           ...historyKeymap,
           ...searchKeymap,
         ]),
-        placeholder("Start writing in Markdown…"),
-        EditorView.contentAttributes.of({
-          spellcheck: "true",
-        }),
-        labelCompartmentRef.current.of(
-          EditorView.contentAttributes.of({
-            "aria-label": livePreview
-              ? "Markdown live preview editor"
-              : "Markdown source editor",
-          }),
-        ),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          const external = update.transactions.some((transaction) =>
+            transaction.annotation(externalChange),
+          );
+          if (update.docChanged && !external)
             onChangeRef.current(update.state.sliceDoc());
-          }
         }),
-        themeCompartment.of(editorTheme(isDark)),
-        livePreviewCompartmentRef.current.of(
-          livePreview
-            ? livePreviewExtension
-            : [
-                lineNumbers(),
-                highlightActiveLineGutter(),
-                highlightActiveLine(),
-              ],
-        ),
+        baseTheme,
+        editingState,
+        compartments.theme.of(EditorView.darkTheme.of(isDark)),
+        compartments.context.of(noteContext.of(context)),
+        compartments.label.of(describeEditor(livePreview, fileName)),
+        compartments.title.of(makeTitle()),
+        compartments.mode.of(modeExtension(livePreview, fileName)),
       ],
     });
-
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
 
@@ -247,53 +435,68 @@ export const MarkdownEditor = forwardRef<
       view.destroy();
       viewRef.current = null;
     };
-    // The editor instance owns its document; external value changes are synced below.
+    // The editor owns its document. See `setText` for changes from outside.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A note saved as "main.rs" turns into code, and the other way round. The
+  // colors arrive a moment later, because each language is loaded on demand.
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view || view.state.sliceDoc() === value) return;
-
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: value },
-      selection: { anchor: 0 },
-    });
-  }, [value]);
+    const show = (language: Extension) =>
+      viewRef.current?.dispatch({
+        effects: compartments.language.reconfigure(language),
+      });
+    if (fileName === undefined) {
+      show(noteLanguage);
+      return;
+    }
+    const text = viewRef.current?.state.doc.toString() ?? "";
+    show(fileLanguage(fileName, text));
+    let current = true;
+    void import("../lib/languages")
+      .then(({ loadLanguage }) => loadLanguage(fileName))
+      .then((language) => {
+        if (current && language) show(fileLanguage(fileName, text, language));
+      })
+      // Without colors, the file can still be read and edited.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [fileName, compartments]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: themeCompartmentRef.current.reconfigure(editorTheme(isDark)),
+      effects: compartments.theme.reconfigure(EditorView.darkTheme.of(isDark)),
     });
-  }, [isDark]);
+  }, [isDark, compartments]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.context.reconfigure(noteContext.of(context)),
+    });
+  }, [context, compartments]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.title.reconfigure(makeTitle()),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, canRename, compartments]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: [
-        livePreviewCompartmentRef.current.reconfigure(
-          livePreview
-            ? livePreviewExtension
-            : [
-                lineNumbers(),
-                highlightActiveLineGutter(),
-                highlightActiveLine(),
-              ],
-        ),
-        labelCompartmentRef.current.reconfigure(
-          EditorView.contentAttributes.of({
-            "aria-label": livePreview
-              ? "Markdown live preview editor"
-              : "Markdown source editor",
-          }),
-        ),
+        compartments.mode.reconfigure(modeExtension(livePreview, fileName)),
+        compartments.label.reconfigure(describeEditor(livePreview, fileName)),
       ],
     });
-  }, [livePreview]);
+  }, [livePreview, fileName, compartments]);
 
   useEffect(() => {
-    // CSS variables changed outside CodeMirror; refresh cursor and wrap measurements.
-    viewRef.current?.requestMeasure();
-  }, [fontSize, writingWidth]);
+    // Sizes changed outside CodeMirror; refresh cursor and wrap measurements.
+    if (visible) viewRef.current?.requestMeasure();
+  }, [fontSize, writingWidth, visible]);
 
   return <div className="editor-host" ref={hostRef} />;
 });

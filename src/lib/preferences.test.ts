@@ -20,13 +20,51 @@ describe("preferences", () => {
     ).toMatchObject({ fontSize: 24, writingWidth: 600 });
     expect(
       normalizePreferences({ fontSize: NaN, writingWidth: Infinity }),
-    ).toMatchObject({ fontSize: 16, writingWidth: 820 });
+    ).toMatchObject({ fontSize: 16, writingWidth: 700 });
   });
   it("uses safe defaults for malformed data", () => {
     expect(normalizePreferences("broken")).toEqual(DEFAULT_PREFERENCES);
     expect(normalizePreferences({ theme: "neon", viewMode: "pages" })).toEqual(
       DEFAULT_PREFERENCES,
     );
+  });
+
+  it("keeps valid hotkeys and vaults only", () => {
+    expect(
+      normalizePreferences({
+        ribbonOpen: 1,
+        hotkeys: { new: "Mod+J", save: 4, palette: "" },
+        addedVaults: ["/vault", null, ""],
+      }),
+    ).toEqual({
+      ...DEFAULT_PREFERENCES,
+      hotkeys: { new: "Mod+J", palette: "" },
+      addedVaults: ["/vault"],
+    });
+    expect(normalizePreferences({ hotkeys: ["x"] }).hotkeys).toEqual({});
+  });
+
+  it("keeps a saved writing width instead of the new default", () => {
+    expect(normalizePreferences({ writingWidth: 820 }).writingWidth).toBe(820);
+  });
+
+  it("ignores damaged session details without losing the rest", () => {
+    expect(
+      normalizePreferences({
+        theme: "dark",
+        vaultPath: "",
+        sidebarOpen: "yes",
+        sidebarWidth: 9999,
+        autoSave: "true",
+        openFiles: ["/a.md", 7, "", null, "/b.md"],
+        activeFile: {},
+      }),
+    ).toEqual({
+      ...DEFAULT_PREFERENCES,
+      theme: "dark",
+      sidebarWidth: 480,
+      openFiles: ["/a.md", "/b.md"],
+    });
   });
 
   it("accepts the live preview mode", () => {

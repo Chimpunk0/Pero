@@ -4,13 +4,24 @@ import type {
   ThemePreference,
   ViewMode,
 } from "../types";
+import type { Hotkeys } from "./shortcuts";
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
   viewMode: "live",
   recentFiles: [],
   fontSize: 16,
-  writingWidth: 820,
+  writingWidth: 700,
+  vaultPath: null,
+  sidebarOpen: true,
+  sidebarWidth: 270,
+  outlineOpen: false,
+  autoSave: false,
+  ribbonOpen: false,
+  hotkeys: {},
+  addedVaults: [],
+  openFiles: [],
+  activeFile: null,
 };
 
 const themes: ThemePreference[] = ["system", "light", "dark"];
@@ -40,7 +51,47 @@ export function normalizePreferences(value: unknown): Preferences {
       1100,
       DEFAULT_PREFERENCES.writingWidth,
     ),
+    vaultPath: validPath(candidate.vaultPath),
+    sidebarOpen: validFlag(
+      candidate.sidebarOpen,
+      DEFAULT_PREFERENCES.sidebarOpen,
+    ),
+    sidebarWidth: validNumber(
+      candidate.sidebarWidth,
+      200,
+      480,
+      DEFAULT_PREFERENCES.sidebarWidth,
+    ),
+    outlineOpen: validFlag(
+      candidate.outlineOpen,
+      DEFAULT_PREFERENCES.outlineOpen,
+    ),
+    autoSave: validFlag(candidate.autoSave, DEFAULT_PREFERENCES.autoSave),
+    ribbonOpen: validFlag(candidate.ribbonOpen, DEFAULT_PREFERENCES.ribbonOpen),
+    hotkeys: validHotkeys(candidate.hotkeys),
+    addedVaults: Array.isArray(candidate.addedVaults)
+      ? candidate.addedVaults.filter((path) => validPath(path))
+      : [],
+    openFiles: Array.isArray(candidate.openFiles)
+      ? candidate.openFiles.filter((path) => validPath(path)).slice(0, 30)
+      : [],
+    activeFile: validPath(candidate.activeFile),
   };
+}
+
+function validHotkeys(value: unknown): Hotkeys {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(([, hotkey]) => typeof hotkey === "string"),
+  );
+}
+
+function validPath(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function validFlag(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
 }
 
 export function normalizeRecentFiles(value: unknown): RecentFile[] {

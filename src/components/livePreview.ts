@@ -1,28 +1,45 @@
 import { syntaxTree } from "@codemirror/language";
-import { EditorState, StateField, type Range } from "@codemirror/state";
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  type Range,
+} from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
-import { renderMarkdown } from "../lib/markdown";
-import { localLinkHint, readObsidianInline } from "../lib/obsidian";
+import { loadImages, renderMarkdown } from "../lib/markdown";
+import { noteContext, type NoteContext } from "../lib/noteContext";
+import { followLink, linkAt } from "../lib/noteLinks";
+import { readObsidianInline } from "../lib/obsidian";
+import { propertiesEnd } from "./noteExtensions";
+import { isTableText, tableEditing, TableWidget } from "./tableEditor";
 
 class RenderedInline extends WidgetType {
   constructor(
     readonly source: string,
     readonly from: number,
+    /** Links and images depend on which other files exist. */
+    readonly context: NoteContext,
   ) {
     super();
   }
   eq(other: RenderedInline) {
-    return other.source === this.source && other.from === this.from;
+    return (
+      other.source === this.source &&
+      other.from === this.from &&
+      other.context === this.context
+    );
   }
   toDOM(view: EditorView) {
     const span = document.createElement("span");
     span.className = "cm-live-rendered-inline";
     const content = document.createElement("template");
-    content.innerHTML = renderMarkdown(this.source);
+    content.innerHTML = renderMarkdown(this.source, this.context);
     const paragraph = content.content.querySelector("p");
     span.append(...Array.from((paragraph ?? content.content).childNodes));
+    loadImages(span, this.context.loadImage, () => view.requestMeasure());
     span.addEventListener("mousedown", (event) => event.preventDefault());
-    span.addEventListener("click", () => {
+    span.addEventListener("click", (event) => {
+      if (followLink(event, this.context)) return;
       view.dispatch({ selection: { anchor: this.from + 1 } });
       view.focus();
     });
@@ -33,9 +50,26 @@ class RenderedInline extends WidgetType {
   }
 }
 
+// A freshly opened note is shown completely formatted. Markdown appears once
+// the user places the cursor, selects, or types something.
+const startEditing = StateEffect.define<null>();
+export const editingState = StateField.define<boolean>({
+  create: () => false,
+  update: (value, transaction) =>
+    value ||
+    transaction.docChanged ||
+    transaction.selection !== undefined ||
+    transaction.effects.some((effect) => effect.is(startEditing)),
+  provide: () =>
+    EditorView.focusChangeEffect.of((_state, focusing) =>
+      focusing ? startEditing.of(null) : null,
+    ),
+});
+
 // Decorations only change the view. The document, clipboard, and saved file
 // always contain the original Markdown.
 function selectionTouches(state: EditorState, from: number, to: number) {
+  if (!state.field(editingState, false)) return false;
   return state.selection.ranges.some((range) =>
     range.empty
       ? range.head >= from && range.head <= to
@@ -95,12 +129,14 @@ class Bullet extends WidgetType {
   }
 }
 
+type BlockKind = "rule" | "image" | "callout" | "math" | "properties";
+
 class RenderedBlock extends WidgetType {
   constructor(
     readonly source: string,
     readonly from: number,
-    readonly kind: "table" | "rule" | "image" | "callout" | "math",
-    readonly cells: readonly number[] = [],
+    readonly kind: BlockKind,
+    readonly context: NoteContext,
   ) {
     super();
   }
@@ -109,63 +145,51 @@ class RenderedBlock extends WidgetType {
     return (
       other.source === this.source &&
       other.from === this.from &&
-      other.kind === this.kind
+      other.kind === this.kind &&
+      other.context === this.context
     );
   }
 
   toDOM(view: EditorView) {
     const block = document.createElement("div");
     block.className = `cm-live-rendered-block cm-live-${this.kind} markdown-body`;
-    // Use the same sanitizer as Reading view, including for table cell HTML.
-    block.innerHTML = renderMarkdown(this.source);
-    // Tables already have a focusable scroll region. Avoid two Tab stops.
-    block.tabIndex = this.kind === "table" ? -1 : 0;
+    // Use the same sanitizer as Reading view.
+    block.innerHTML = renderMarkdown(this.source, {
+      ...this.context,
+      properties: this.kind === "properties",
+    });
+    block.tabIndex = 0;
     block.setAttribute("role", "group");
     block.setAttribute(
       "aria-label",
       `${this.kind === "rule" ? "Horizontal rule" : this.kind.charAt(0).toUpperCase() + this.kind.slice(1)}. Activate to edit Markdown.`,
     );
     block.title = "Click to edit Markdown";
-    const edit = (target?: Element | null) => {
-      const cell = target?.closest("th, td");
-      const index = cell
-        ? Array.from(block.querySelectorAll("th, td")).indexOf(cell)
-        : -1;
+    const edit = () => {
       view.dispatch({
         selection: {
           anchor:
-            this.cells[index] ?? this.from + (this.kind === "math" ? 2 : 0),
+            this.from +
+            (this.kind === "math" ? 2 : 0) +
+            (this.kind === "properties" ? 4 : 0),
         },
-        scrollIntoView: true,
+        scrollIntoView: this.kind !== "properties",
       });
       view.focus();
     };
-    block.addEventListener("mousedown", (event) => {
-      // Leave the scroll region's scrollbar draggable.
-      if (
-        !(event.target instanceof Element) ||
-        !event.target.classList.contains("table-scroll")
-      )
-        event.preventDefault();
-    });
+    block.addEventListener("mousedown", (event) => event.preventDefault());
     block.addEventListener("click", (event) => {
-      if (
-        event.target instanceof Element &&
-        event.target.classList.contains("table-scroll")
-      )
-        return;
-      event.preventDefault();
-      edit(event.target instanceof Element ? event.target : null);
-    });
-    block.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
+      if (followLink(event, this.context)) return;
       event.preventDefault();
       edit();
     });
-    block.querySelectorAll("img").forEach((image) => {
-      image.addEventListener("load", () => view.requestMeasure());
-      image.addEventListener("error", () => view.requestMeasure());
+    block.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      if (followLink(event, this.context)) return;
+      event.preventDefault();
+      edit();
     });
+    loadImages(block, this.context.loadImage, () => view.requestMeasure());
     return block;
   }
 
@@ -178,6 +202,7 @@ function buildDecorations(state: EditorState) {
   const ranges: Range<Decoration>[] = [];
   const hidden: Range<Decoration>[] = [];
   const lines = new Map<number, Set<string>>();
+  const context = state.facet(noteContext);
   const mark = (
     from: number,
     to: number,
@@ -205,29 +230,49 @@ function buildDecorations(state: EditorState) {
     const line = state.doc.lineAt(position);
     return selectionTouches(state, line.from, line.to);
   };
-  const replaceBlock = (
-    from: number,
-    to: number,
-    kind: "table" | "rule" | "image" | "callout" | "math",
-    cells?: number[],
-  ) => {
+  const replaceBlock = (from: number, to: number, kind: BlockKind) => {
     ranges.push(
       Decoration.replace({
         block: true,
-        widget: new RenderedBlock(state.sliceDoc(from, to), from, kind, cells),
+        widget: new RenderedBlock(
+          state.sliceDoc(from, to),
+          from,
+          kind,
+          context,
+        ),
       }).range(from, to),
     );
   };
+
+  const properties = propertiesEnd(state.doc);
+  if (properties) {
+    if (!selectionTouches(state, 0, properties))
+      replaceBlock(0, properties, "properties");
+    else {
+      const last = state.doc.lineAt(properties).number;
+      for (let number = 1; number <= last; number++)
+        lineClass(state.doc.line(number).from, "cm-property-line");
+    }
+  }
 
   // CodeMirror parses incrementally; never force a synchronous parse of a large
   // note here. Rebuild when its background parser publishes more of the tree.
   syntaxTree(state).iterate({
     enter({ node, name, from, to }) {
+      // The properties are YAML. Whatever Markdown sees in there is wrong.
+      if (from < properties) return name === "Document";
+      if (name === "ObsidianTag") {
+        mark(from, to, "cm-live-tag", {
+          "data-tag": state.sliceDoc(from + 1, to),
+          title: "⌘/Ctrl-click to search for this tag",
+        });
+        return false;
+      }
       if (name === "ObsidianInline") {
         const source = state.sliceDoc(from, to);
         const match = readObsidianInline(source);
         if (!selectionTouches(state, from, to)) {
-          hide(from, to, new RenderedInline(source, from));
+          hide(from, to, new RenderedInline(source, from, context));
         } else if (match?.kind === "highlight") {
           mark(from, to, "cm-live-highlight");
         } else mark(from, to, "cm-live-syntax");
@@ -296,31 +341,17 @@ function buildDecorations(state: EditorState) {
       if (name === "Table") {
         const line = state.doc.lineAt(from);
         const standalone = /^ {0,3}$/.test(state.sliceDoc(line.from, from));
-        if (standalone && !selectionTouches(state, from, to)) {
-          const cells: number[] = [];
-          let columns = 0;
-          for (let row = node.firstChild; row; row = row.nextSibling) {
-            if (row.name !== "TableHeader" && row.name !== "TableRow") continue;
-            const positions: number[] = [];
-            let start = row.from;
-            let content: number | undefined;
-            for (let cell = row.firstChild; cell; cell = cell.nextSibling) {
-              if (cell.name === "TableCell") content = cell.from;
-              if (cell.name === "TableDelimiter") {
-                if (cell.from !== row.from) positions.push(content ?? start);
-                start = cell.to;
-                content = undefined;
-              }
-            }
-            if (state.sliceDoc(start, row.to).trim())
-              positions.push(content ?? start);
-            if (row.name === "TableHeader") columns = positions.length;
-            // GFM pads short rows and ignores excess cells. Keep click targets
-            // aligned with the rendered columns, including empty cells.
-            for (let column = 0; column < columns; column++)
-              cells.push(positions[column] ?? row.to);
-          }
-          replaceBlock(line.from, to, "table", cells);
+        if (standalone && !isTableText(state, line.from, to)) {
+          ranges.push(
+            Decoration.replace({
+              block: true,
+              // Always "\n", so positions match those of the editor.
+              widget: new TableWidget(
+                state.doc.sliceString(line.from, to, "\n"),
+                context,
+              ),
+            }).range(line.from, to),
+          );
           return false;
         }
         for (
@@ -341,7 +372,6 @@ function buildDecorations(state: EditorState) {
         return false;
       }
 
-      // Local attachments get the same honest placeholder as Reading view.
       if (name === "Image") {
         const url = node.getChild("URL");
         const line = state.doc.lineAt(from);
@@ -438,21 +468,29 @@ function buildDecorations(state: EditorState) {
         let labelEnd = close;
         while (labelEnd && labelEnd.name !== "LinkMark")
           labelEnd = labelEnd.nextSibling;
+        // Without an address it is only text in brackets, such as [sic] or [^1].
         const url = node.getChild("URL");
-        if (open && labelEnd) {
-          const href = url
-            ? state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "")
-            : "";
+        if (open && labelEnd && url) {
+          const href = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "");
           const external = /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
+          const revealed = selectionTouches(state, from, to);
+          const note = external ? "" : noteAddress(href);
           mark(
             open.to,
             labelEnd.from,
-            external ? "cm-live-link" : "local-note-link",
             external
-              ? { "data-live-href": href, title: "⌘/Ctrl-click to open link" }
-              : { title: localLinkHint },
+              ? "cm-live-link external-link"
+              : `cm-live-link internal-link${context.linkExists(note) ? "" : " is-unresolved"}`,
+            {
+              ...(external
+                ? { "data-live-href": href }
+                : { "data-link": note }),
+              ...(revealed
+                ? { title: "⌘/Ctrl-click to open link" }
+                : { "data-rendered": "" }),
+            },
           );
-          if (!selectionTouches(state, from, to)) {
+          if (!revealed) {
             hide(open.from, open.to);
             hide(labelEnd.from, to);
           } else {
@@ -477,11 +515,26 @@ function buildDecorations(state: EditorState) {
   };
 }
 
+/** Same rule as Reading view: Markdown links start beside the note. */
+function noteAddress(href: string): string {
+  let address = href;
+  try {
+    address = decodeURIComponent(href);
+  } catch {
+    // Keep addresses that only look encoded, such as "100%.md".
+  }
+  return /^[./#]/.test(address) ? address : `./${address}`;
+}
+
 const liveDecorations = StateField.define({
   create: buildDecorations,
   update(value, transaction) {
     return transaction.docChanged ||
       transaction.selection ||
+      transaction.startState.field(editingState, false) !==
+        transaction.state.field(editingState, false) ||
+      transaction.startState.facet(noteContext) !==
+        transaction.state.facet(noteContext) ||
       syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
       ? buildDecorations(transaction.state)
       : value;
@@ -492,7 +545,27 @@ const liveDecorations = StateField.define({
   ],
 });
 
+// A click on formatted link text follows it, as in Obsidian. While the link's
+// Markdown is visible, a click only moves the cursor unless ⌘/Ctrl is held.
+function followsLink(event: MouseEvent): boolean {
+  const link = event.button === 0 ? linkAt(event) : null;
+  return (
+    link !== null &&
+    (event.metaKey || event.ctrlKey || link.hasAttribute("data-rendered"))
+  );
+}
+
+const linkClicks = EditorView.domEventHandlers({
+  // Keep the cursor where it is, otherwise the link turns back into text
+  // between pressing and releasing the button.
+  mousedown: (event) => followsLink(event),
+  click: (event, view) =>
+    followsLink(event) && followLink(event, view.state.facet(noteContext)),
+});
+
 export const livePreviewExtension = [
+  tableEditing,
+  linkClicks,
   liveDecorations,
   EditorView.editorAttributes.of({ class: "cm-live-preview" }),
 ];

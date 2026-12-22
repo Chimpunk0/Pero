@@ -6,6 +6,8 @@ Build a simple, fast, beautiful Markdown editor as a personal learning project i
 
 The first goal is not to replace Obsidian. The first goal is to build a useful editor that opens quickly, feels pleasant to write in, and teaches practical programming concepts step by step.
 
+**Current direction (December 2026):** Pero is a lightweight companion to Obsidian. It looks and feels like Obsidian, so any `.md` file can be read and edited without opening Obsidian. It also opens plain text and code files, so it can serve as an everyday text editor; Markdown stays the focus. See [Obsidian companion](#obsidian-companion--december-2026) for what that includes and what it leaves out. Earlier sections describe how version 1 was planned.
+
 ## Core Direction
 
 - Use **Tauri** as the main framework.
@@ -57,17 +59,18 @@ The first version should be intentionally small and finishable.
 
 These should come after the basic editor feels good.
 
-- Open a folder as a note collection.
-- Link the app to an existing Obsidian vault.
-- Show a simple file list for a selected folder or vault.
-- Add a quick way to open recently edited notes.
-- Add search across files.
-- Add tabs.
-- Add a command palette.
-- Add custom URL scheme support.
-- Add file association support for `.md` files.
-- Investigate an Obsidian plugin for opening notes in this editor from Obsidian.
-- Explore backlinks and note links after vault support exists.
+- [x] Open a folder as a note collection.
+- [x] Link the app to an existing Obsidian vault.
+- [x] Show a simple file list for a selected folder or vault.
+- [x] Add a quick way to open recently edited notes.
+- [x] Add search across files.
+- [x] Add tabs.
+- [x] Add a command palette.
+- [ ] Add custom URL scheme support.
+- [x] Add file association support for `.md` files.
+- [ ] Investigate an Obsidian plugin for opening notes in this editor from Obsidian.
+- [x] Follow links between notes.
+- [ ] Explore backlinks.
 
 ## Obsidian Integration Direction
 
@@ -256,13 +259,14 @@ Complete and verify each stage before expanding the next one.
 
 - [x] Persist font size and writing width for Source, Live, Split, and Preview.
 - [ ] Add line-spacing and line-number preferences.
-- [ ] Unify remaining editor colors and remove obsolete toolbar styles.
+- [x] Unify remaining editor colors and remove obsolete toolbar styles.
 - [ ] Adjustable split divider and optional synchronized scrolling.
 
 ### Stage 4: Document continuity
 
-- [ ] Resolve local Markdown images relative to the document with narrowly scoped file access.
-- [ ] Optionally reopen the last note and restore cursor/scroll positions.
+- [x] Resolve local Markdown images relative to the document with narrowly scoped file access.
+- [x] Reopen the notes from last time.
+- [ ] Restore cursor and scroll positions after a restart.
 
 ## Live Preview refinement — October 2026
 
@@ -298,3 +302,42 @@ Complete and verify each stage before expanding the next one.
 - Keep wide tables inside keyboard-focusable horizontal scroll regions instead of widening the note.
 - Live tables reveal their original Markdown when a cell is clicked or Enter/Space is used on the focused table; moving the cursor outside renders the table again.
 - Preserve sanitized rendering, raw saved Markdown and literal table examples inside fenced code blocks.
+
+## Obsidian companion — December 2026
+
+The goal: double-click any `.md` file and feel at home, without waiting for Obsidian. This replaces the "paper workspace" look and the single-document window from the September refinement.
+
+What it includes:
+
+- [x] Obsidian's layout: file explorer, tabs, note header with Back and Forward, outline, and status bar, in matching light and dark colors.
+- [x] Folders and vaults: file explorer, quick switcher, search through text and tags. A note inside an Obsidian vault shows that vault automatically. The start screen lists the vaults Obsidian knows.
+- [x] Working wikilinks, heading links, tags, properties, and local pictures in Live and Preview. Suggestions after `[[`.
+- [x] Opening files from Finder, by dropping them, and as the default app for Markdown.
+- [x] Command palette, Obsidian's shortcuts, optional automatic saving, and the last session at the next start.
+- [x] Tables edited in place, naming a note before its first save, hotkeys that can be changed, and _Open in Obsidian_.
+- [x] Plain text and code files with syntax highlighting.
+
+Decisions:
+
+- **The ribbon is optional and off by default.** Its commands are in the menu bar, and Settings sit at the bottom of the sidebar.
+- **Hotkeys live in one place**, `src/lib/shortcuts.ts`. The settings store only what differs, and the native menu receives the result.
+- **Only a note without a file can be renamed.** Renaming a file would break the links to it.
+- **Every tab owns its text.** Opening a note never replaces unsaved edits, so New and Open no longer need to ask. Closing a tab or the window still does.
+- **A clean note follows the file on disk.** This keeps Pero in step with Obsidian. A note with unsaved edits always asks.
+- **Rust reads folders and never changes them.** The only writes are saved notes, preferences, and recovery drafts. Renaming, moving, and deleting stay in Obsidian, which also repairs the links.
+- **`⌘O` opens the quick switcher and `⌘W` closes a tab**, as in Obsidian. Open File moved to `⇧⌘O`, Close Window to `⇧⌘W`.
+- **Automatic saving is off by default**, because Pero also opens files outside of vaults.
+- **Text and code are plain files.** They get syntax highlighting, line numbers, and nothing else: no Live or Preview mode, no note links, and none of the tools of a programming environment. Languages load on demand, so they do not slow down the start.
+- **Any UTF-8 text can be opened**, whatever its ending. A file with zero bytes in it is not text and is refused.
+- **Large folders are limited**, both in entries and in depth, so opening a home folder by accident stays quick.
+
+Left out on purpose, to stay lightweight: plugins, community themes, graph view, backlinks, canvas, sync, showing one note inside another, and syntax colors in code blocks.
+
+Possible next steps, one at a time:
+
+- [ ] Restore cursor and scroll positions after a restart.
+- [ ] Line-spacing and line-number preferences.
+- [ ] Adjustable split divider and synchronized scrolling.
+- [ ] A daily note command that uses the vault's own daily note folder.
+- [ ] A `pero://` address, so Obsidian can open a note in Pero.
+- [ ] Signing and notarizing the macOS app.

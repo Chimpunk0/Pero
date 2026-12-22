@@ -1,5 +1,7 @@
 # macOS continuation handoff for an AI agent
 
+> **Partly outdated.** This describes the first version with a single document. Since December 2026, Pero has tabs, folders, and different shortcuts; `README.md` and the last section of `PLAN.md` are current. The packaging and signing notes below still apply.
+
 You are continuing work on **Pero**, a small, focused Markdown desktop editor. Start by reading `AGENTS.md`, `PLAN.md`, and `README.md` completely. The user is a student learning Rust, so preserve the current readable structure and explain any non-obvious changes in code comments or documentation. Do not expand this into an Obsidian clone.
 
 ## Repository state

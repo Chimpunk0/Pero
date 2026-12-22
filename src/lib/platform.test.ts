@@ -28,10 +28,39 @@ describe("Save As filenames", () => {
     },
   );
 
-  it("adds .md when the selected name has no extension", async () => {
+  it("starts in the folder of the note", async () => {
     Object.assign(window, { __TAURI_INTERNALS__: {} });
+    vi.mocked(save).mockResolvedValue(null);
+    expect(await chooseSavePath("Idea.md", "/notes")).toBeNull();
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: "/notes/Idea.md" }),
+    );
+  });
+
+  it("adds .md when the selected name has no extension", async () => {
+    const invoke = vi.fn().mockResolvedValue(false);
+    Object.assign(window, { __TAURI_INTERNALS__: { invoke } });
     vi.mocked(save).mockResolvedValue("/notes/new note");
     expect(await chooseSavePath("Untitled.md")).toBe("/notes/new note.md");
+    vi.mocked(save).mockResolvedValue("/notes/version 1.2");
+    expect(await chooseSavePath("Untitled.md")).toBe("/notes/version 1.2.md");
+  });
+
+  it("never replaces a note the dialog did not ask about", async () => {
+    const invoke = vi.fn().mockResolvedValue(true);
+    Object.assign(window, { __TAURI_INTERNALS__: { invoke } });
+    vi.mocked(save).mockResolvedValue("/notes/todo");
+    await expect(chooseSavePath("Untitled.md")).rejects.toThrow(
+      "already exists",
+    );
+  });
+
+  it("leaves the names of other files alone", async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    vi.mocked(save).mockResolvedValue("/code/Makefile");
+    expect(await chooseSavePath("Makefile")).toBe("/code/Makefile");
+    vi.mocked(save).mockResolvedValue("/notes/list.txt");
+    expect(await chooseSavePath("Untitled.md")).toBe("/notes/list.txt");
   });
 });
 
@@ -45,12 +74,29 @@ describe("browser recovery storage", () => {
       revision: null,
       lineSeparator: "\n" as const,
     };
-    const first = persistRecovery(draft);
-    const second = persistRecovery({ ...draft, content: "latest" });
+    const latest = [
+      { ...draft, content: "latest" },
+      { ...draft, content: "another tab" },
+    ];
+    const first = persistRecovery([draft]);
+    const second = persistRecovery(latest);
     await Promise.all([first, second]);
-    expect((await loadRecovery())?.content).toBe("latest");
-    await persistRecovery(null);
-    expect(await loadRecovery()).toBeNull();
+    expect(await loadRecovery()).toEqual(latest);
+    await persistRecovery([]);
+    expect(await loadRecovery()).toEqual([]);
+  });
+
+  it("still reads the single draft written by older versions", async () => {
+    const draft = {
+      path: "/note.md",
+      name: "note.md",
+      content: "unsaved",
+      savedContent: "saved",
+      revision: "hash",
+      lineSeparator: "\n",
+    };
+    localStorage.setItem("pero.recovery", JSON.stringify(draft));
+    expect(await loadRecovery()).toEqual([draft]);
   });
 
   it("reports a malformed draft without deleting it", async () => {

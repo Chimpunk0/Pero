@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d63518"/>
+      <stop offset="1" stop-color="#6a0a12"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff5a2a"/>
+      <stop offset=".5" stop-color="#d42318"/>
+      <stop offset="1" stop-color="#980e16"/>
+    </linearGradient>
+    <linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff9a5c"/>
+      <stop offset="1" stop-color="#ffe2c4"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffc93f"/>
+      <stop offset="1" stop-color="#b5680c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- The feather is drawn upright around the point 0,0, then tilted and enlarged. -->
+  <g transform="translate(494 502) rotate(38) scale(1.14)">
+    <!-- Left half, with one split in its edge -->
+    <path fill="url(#left)" d="M58-420C-40-416-122-270-130-100C-108-84-84-64-62-38C-86-54-110-66-132-72C-134 20-108 92-56 134C-36 150-14 166 0 188C-6 0 6-216 58-420Z"/>
+    <!-- Right half, with one split in its edge -->
+    <path fill="url(#right)" d="M58-420C142-420 158-226 138-62C112-46 88-26 68 0C90-14 112-26 134-32C120 46 90 106 48 140C28 154 10 168 0 188C-6 0 6-216 58-420Z"/>
+
+    <!-- The shaft, which ends in a point cut for writing -->
+    <path fill="url(#shaft)" d="M50-392C16-220 11-20 11 180C11 240 17 280 19 322C6 338-6 366-12 424C-20 380-11 270-11 180C-11-20-4-220 50-392Z"/>
+
+    <!-- Ink on the dipped point, and the light shining on it -->
+    <path fill="url(#ink)" d="M-16 298C-10 290-5 304 2 299C9 293 13 285 19 291L22 324C8 340-4 368-12 432C-20 392-20 346-16 298Z"/>
+    <path fill="none" stroke="#fff6d8" stroke-width="5" stroke-linecap="round" d="M-11 316C-12 338-12 354-10 372"/>
+  </g>
+</svg>

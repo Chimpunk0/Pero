@@ -1,0 +1,159 @@
+/* Colors and fonts. Everything else refers to these names, so changing the
+   look of Pero starts (and usually ends) in this file. */
+
+:root {
+  --font-interface:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Ubuntu, sans-serif;
+  --font-text: var(--font-interface);
+  --font-monospace:
+    ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace;
+
+  /* Surfaces, from the page outwards. */
+  --background: #ffffff;
+  --background-alt: #fafafa;
+  --background-side: #f6f6f6;
+  --background-raised: #ffffff;
+  --background-field: #ffffff;
+  --border: #e0e0e0;
+  --border-strong: #d4d4d4;
+  --hover: rgb(0 0 0 / 6.7%);
+  --pressed: rgb(0 0 0 / 9%);
+
+  --text-normal: #222222;
+  --text-muted: #5c5c5c;
+  --text-faint: #a3a3a3;
+
+  /* The flame red of Pero's feather. */
+  --accent: #cf2f1c;
+  --accent-hover: #b32616;
+  --accent-soft: rgb(207 47 28 / 10%);
+  --accent-soft-hover: rgb(207 47 28 / 18%);
+  --on-accent: #ffffff;
+  --text-accent: #c42c19;
+  --caret: #222222;
+  --selection: rgb(232 72 40 / 20%);
+  --highlight: rgb(255 208 0 / 40%);
+  --active-line: rgb(0 0 0 / 2.5%);
+
+  /* One set of colors for callouts, warnings and code. */
+  --red: 233, 49, 71;
+  --orange: 236, 117, 0;
+  --green: 8, 185, 78;
+  --cyan: 0, 170, 168;
+  --blue: 8, 109, 221;
+  --purple: 120, 82, 238;
+  --gray: 130, 130, 130;
+  --code: #855700;
+  --code-background: #f5f5f5;
+
+  /* Program code */
+  --syntax-comment: #6b737c;
+  --syntax-keyword: #c42c19;
+  --syntax-string: #1a7038;
+  --syntax-number: #855700;
+  --syntax-function: #1f5fbf;
+  --syntax-type: #0c6e78;
+  --syntax-property: #6a4a9c;
+
+  --shadow:
+    0 0 0 1px rgb(0 0 0 / 5%), 0 3px 8px rgb(0 0 0 / 7%),
+    0 14px 40px rgb(0 0 0 / 16%);
+
+  --bar-height: 40px;
+  --page-padding: 40px;
+  --radius: 5px;
+
+  font-family: var(--font-interface);
+  font-size: 13px;
+  color: var(--text-normal);
+  background: var(--background-side);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="dark"] {
+  --background: #1e1e1e;
+  --background-alt: #242424;
+  --background-side: #262626;
+  --background-raised: #2a2a2a;
+  --background-field: #1b1b1b;
+  --border: #363636;
+  --border-strong: #454545;
+  --hover: rgb(255 255 255 / 6.7%);
+  --pressed: rgb(255 255 255 / 10%);
+
+  --text-normal: #dadada;
+  --text-muted: #b3b3b3;
+  --text-faint: #707070;
+
+  --accent: #d63a22;
+  --accent-hover: #c4321c;
+  --accent-soft: rgb(255 110 80 / 14%);
+  --accent-soft-hover: rgb(255 110 80 / 24%);
+  --text-accent: #ff8168;
+  --caret: #dadada;
+  --selection: rgb(232 72 40 / 34%);
+  --active-line: rgb(255 255 255 / 3%);
+
+  --red: 251, 70, 76;
+  --orange: 233, 151, 63;
+  --green: 68, 207, 110;
+  --cyan: 83, 223, 221;
+  --blue: 76, 155, 255;
+  --purple: 168, 130, 255;
+  --gray: 158, 158, 158;
+  --code: #e3bb70;
+  --code-background: #282828;
+
+  --syntax-comment: #8b9198;
+  --syntax-keyword: #ff8168;
+  --syntax-string: #8fce80;
+  --syntax-number: #e3bb70;
+  --syntax-function: #7fb4ff;
+  --syntax-type: #62cdc6;
+  --syntax-property: #c3a6f0;
+
+  --shadow:
+    0 0 0 1px rgb(255 255 255 / 5%), 0 3px 8px rgb(0 0 0 / 25%),
+    0 16px 44px rgb(0 0 0 / 45%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

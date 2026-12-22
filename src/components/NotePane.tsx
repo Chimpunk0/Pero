@@ -1,0 +1,147 @@
+import {
+  forwardRef,
+  lazy,
+  Suspense,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import type { NoteContext } from "../lib/noteContext";
+import { readOutline } from "../lib/outline";
+import { withoutExtension } from "../lib/paths";
+import type { FormatId } from "../lib/shortcuts";
+import { isNote, type NoteTab } from "../lib/tabs";
+import type { ViewMode } from "../types";
+import { MarkdownEditor, type MarkdownEditorHandle } from "./MarkdownEditor";
+import type { MarkdownPreviewHandle } from "./MarkdownPreview";
+
+const MarkdownPreview = lazy(() =>
+  import("./MarkdownPreview").then((module) => ({
+    default: module.MarkdownPreview,
+  })),
+);
+
+export interface NotePaneHandle {
+  focus: () => void;
+  find: (replace: boolean) => void;
+  setText: (text: string) => void;
+  /** Selects the title, or focuses the text if it has a fixed name. */
+  focusTitle: () => void;
+  format: (id: FormatId) => void;
+  /** Scrolls to a 1-based line, and selects `match` when it is there. */
+  reveal: (line: number, match?: string) => void;
+}
+
+interface NotePaneProps {
+  tab: NoteTab;
+  active: boolean;
+  mode: ViewMode;
+  isDark: boolean;
+  fontSize: number;
+  writingWidth: number;
+  createContext: (tab: NoteTab) => NoteContext;
+  onChange: (id: number, content: string) => void;
+  onRename: (id: number, title: string) => void;
+}
+
+/**
+ * One open note or text file. Hidden tabs stay alive, so coming back finds the same scroll
+ * position, cursor and undo history.
+ */
+export const NotePane = forwardRef<NotePaneHandle, NotePaneProps>(
+  function NotePane(
+    {
+      tab,
+      active,
+      mode: chosenMode,
+      isDark,
+      fontSize,
+      writingWidth,
+      createContext,
+      onChange,
+      onRename,
+    },
+    ref,
+  ) {
+    // Only notes have something to render. Other files are always plain text.
+    const note = isNote(tab);
+    const mode = note ? chosenMode : "source";
+    const editorRef = useRef<MarkdownEditorHandle>(null);
+    const previewRef = useRef<MarkdownPreviewHandle>(null);
+    const settledContent = useDebouncedValue(tab.content, 140);
+    const showsPreview = mode === "split" || mode === "preview";
+    const title =
+      note && mode !== "split" ? withoutExtension(tab.name) : undefined;
+    // Only the location decides where links lead, not the text of the note.
+    const context = useMemo(
+      () => createContext(tab),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [createContext, tab.id, tab.path],
+    );
+
+    useImperativeHandle(ref, () => ({
+      focus: () => editorRef.current?.focus(),
+      find: (replace) => editorRef.current?.find(replace),
+      setText: (text) => editorRef.current?.setText(text),
+      focusTitle: () => {
+        if (!editorRef.current?.focusTitle()) editorRef.current?.focus();
+      },
+      format: (id) => editorRef.current?.format(id),
+      reveal: (line, match) => {
+        if (mode !== "preview") editorRef.current?.revealLine(line, match);
+        if (showsPreview) {
+          // The preview has no line numbers, so go to the heading above.
+          const headings = readOutline(tab.content);
+          const index = headings.findLastIndex(
+            (heading) => heading.line <= line,
+          );
+          previewRef.current?.revealHeading(index);
+        }
+      },
+    }));
+
+    // Restored tabs start working once they are shown for the first time.
+    const shownRef = useRef(false);
+    if (active) shownRef.current = true;
+    if (!shownRef.current) return null;
+
+    return (
+      <div className={`note-pane mode-${mode}`} hidden={!active}>
+        <section className="editor-pane" hidden={mode === "preview"}>
+          <MarkdownEditor
+            ref={editorRef}
+            value={tab.content}
+            isDark={isDark}
+            livePreview={mode === "live"}
+            fileName={note ? undefined : tab.name}
+            visible={active && mode !== "preview"}
+            title={title}
+            onRename={
+              tab.path === null ? (name) => onRename(tab.id, name) : undefined
+            }
+            context={note ? context : undefined}
+            fontSize={fontSize}
+            writingWidth={writingWidth}
+            lineSeparator={tab.lineSeparator}
+            onChange={(content) => onChange(tab.id, content)}
+          />
+        </section>
+        {showsPreview && (
+          <Suspense
+            fallback={
+              <section className="preview-pane" aria-label="Markdown preview" />
+            }
+          >
+            <MarkdownPreview
+              ref={previewRef}
+              content={settledContent}
+              title={title}
+              context={context}
+            />
+          </Suspense>
+        )}
+      </div>
+    );
+  },
+);

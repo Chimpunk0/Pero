@@ -33,6 +33,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Productivity",
+    "shortDescription": "A focused, lightweight Markdown editor",
     "fileAssociations": [
       {
         "ext": ["md", "markdown", "mdown", "mkd"],

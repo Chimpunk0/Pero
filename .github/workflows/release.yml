@@ -1,0 +1,40 @@
+name: Release
+
+# Runs for a tag such as "v0.1.0". It builds the Linux packages and puts them
+# into a draft on the Releases page, which stays private until it is published.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    # A program built on an old system also runs on newer ones, but not the
+    # other way around. This is the oldest Ubuntu with the WebKit Pero needs.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the tag with the version of Pero
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version src-tauri/tauri.conf.json)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install what Tauri needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libwayland-dev patchelf xdg-utils libfuse2
+      - run: npm ci
+      - run: npm run test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - run: npm run tauri build -- --bundles deb,rpm,appimage
+      - name: Put the packages into a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd src-tauri/target/release/bundle
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --title "Pero ${GITHUB_REF_NAME#v}" deb/*.deb rpm/*.rpm appimage/*.AppImage

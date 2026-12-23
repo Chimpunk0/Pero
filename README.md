@@ -123,6 +123,28 @@ On a Mac this makes two things in `src-tauri/target/release/bundle/`:
 
 The app gets a simple local signature (`"signingIdentity": "-"` in `tauri.conf.json`). That is fine on the Mac that built it. On another Mac, macOS will warn that it does not know the developer.
 
+On Linux it makes a `.deb`, an `.rpm`, and an `.AppImage`. To build only one of them, add for example `-- --bundles rpm`. The icon only shows up once the package is installed, because GNOME looks for it in the `.desktop` file.
+
+### Make a release
+
+GitHub builds the Linux packages (see `.github/workflows/release.yml`):
+
+1. Set the new version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `package.json`, and commit it.
+2. Tag that commit and push the tag:
+
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+3. After some minutes, a draft with the packages is on the Releases page. Check it and press _Publish release_.
+
+| Package     | For                                            |
+| :---------- | :--------------------------------------------- |
+| `.rpm`      | Fedora and openSUSE                            |
+| `.deb`      | Ubuntu 22.04 or newer, Debian 12 or newer      |
+| `.AppImage` | Other systems. It runs without being installed |
+
 ### Change the icon
 
 Edit the feather in `src-tauri/icons/Pero.icon/Assets/feather.svg`, then run `./scripts/make-icons.sh` to make all the other icon files from it. The script needs a Mac with Xcode 26 or newer; a normal build does not.

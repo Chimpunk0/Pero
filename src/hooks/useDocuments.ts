@@ -25,7 +25,7 @@ import {
   type NoteTab,
   type TabsState,
 } from "../lib/tabs";
-import type { TextDocument, RecoveryDraft } from "../types";
+import type { TextDocument, RecoveryDraft, TransferredTab } from "../types";
 
 export type UnsavedDecision = "save" | "discard" | "cancel";
 export type SaveState = "ready" | "saving" | "saved" | "error";
@@ -245,6 +245,16 @@ export function useDocuments(options: Options) {
 
   function restoreDrafts(drafts: RecoveryDraft[]) {
     for (const draft of drafts) change((state) => addTab(state, draft));
+  }
+
+  /** Adopts a tab moved from another window, preserving any unsaved edits. */
+  function adoptTransferred(tab: TransferredTab) {
+    change((state) => addTab(state, tab));
+  }
+
+  /** Removes a tab that was just moved into another window. */
+  function detach(id: number) {
+    change((state) => removeTab(state, id));
   }
 
   // ----------------------------------------------------------------- Saving
@@ -528,6 +538,8 @@ export function useDocuments(options: Options) {
     travel,
     restoreSession,
     restoreDrafts,
+    adoptTransferred,
+    detach,
     save,
     close,
     settleAll,

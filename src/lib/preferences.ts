@@ -18,6 +18,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sidebarWidth: 270,
   outlineOpen: false,
   autoSave: false,
+  openInNewTab: true,
   ribbonOpen: false,
   hotkeys: {},
   addedVaults: [],
@@ -72,6 +73,10 @@ export function normalizePreferences(value: unknown): Preferences {
       DEFAULT_PREFERENCES.outlineOpen,
     ),
     autoSave: validFlag(candidate.autoSave, DEFAULT_PREFERENCES.autoSave),
+    openInNewTab: validFlag(
+      candidate.openInNewTab,
+      DEFAULT_PREFERENCES.openInNewTab,
+    ),
     ribbonOpen: validFlag(candidate.ribbonOpen, DEFAULT_PREFERENCES.ribbonOpen),
     hotkeys: validHotkeys(candidate.hotkeys),
     addedVaults: Array.isArray(candidate.addedVaults)

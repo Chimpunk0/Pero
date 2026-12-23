@@ -12,6 +12,7 @@ type Settings = Pick<
   | "fontSize"
   | "writingWidth"
   | "autoSave"
+  | "openInNewTab"
   | "ribbonOpen"
   | "hotkeys"
   | "addedVaults"
@@ -197,26 +198,49 @@ export function SettingsDialog({
             </>
           )}
           {section === "Editor" && (
-            <div className="setting">
-              <div>
-                <label htmlFor="auto-save">Save automatically</label>
-                <p>
-                  Saves notes that already have a file shortly after you stop
-                  typing, like Obsidian. A file changed by another app is never
-                  overwritten.
-                </p>
+            <>
+              <div className="setting">
+                <div>
+                  <label htmlFor="auto-save">Save automatically</label>
+                  <p>
+                    Saves notes that already have a file shortly after you stop
+                    typing, like Obsidian. A file changed by another app is
+                    never overwritten.
+                  </p>
+                </div>
+                <input
+                  id="auto-save"
+                  className="switch"
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.autoSave}
+                  onChange={(event) =>
+                    onChange({ autoSave: event.target.checked })
+                  }
+                />
               </div>
-              <input
-                id="auto-save"
-                className="switch"
-                type="checkbox"
-                role="switch"
-                checked={settings.autoSave}
-                onChange={(event) =>
-                  onChange({ autoSave: event.target.checked })
-                }
-              />
-            </div>
+              <div className="setting">
+                <div>
+                  <label htmlFor="open-in-new-tab">
+                    Open files in a new tab
+                  </label>
+                  <p>
+                    Opens files from your file manager in the current window.
+                    Turn off to open them in a new window instead.
+                  </p>
+                </div>
+                <input
+                  id="open-in-new-tab"
+                  className="switch"
+                  type="checkbox"
+                  role="switch"
+                  checked={settings.openInNewTab}
+                  onChange={(event) =>
+                    onChange({ openInNewTab: event.target.checked })
+                  }
+                />
+              </div>
+            </>
           )}
           {section === "Obsidian" && (
             <VaultSettings

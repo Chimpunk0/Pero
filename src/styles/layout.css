@@ -435,6 +435,38 @@
   color: var(--text-normal);
   background: var(--background);
 }
+.tab.is-dragging {
+  opacity: 0.6;
+}
+.tab.is-detaching {
+  opacity: 0.35;
+}
+.tab-detach-preview {
+  position: fixed;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-normal);
+  background: var(--background);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.tab-detach-preview span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-detach-preview small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
 .tab-name {
   flex: 1 1 auto;
   min-width: 0;

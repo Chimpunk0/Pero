@@ -136,6 +136,7 @@ pub fn install(
         &[
             &item("new", "New Note")?,
             &item("new-tab", "New Tab")?,
+            &item("new-window", "New Window")?,
             &item("switcher", "Quick Switcher…")?,
             &item("open", "Open File…")?,
             &item("open-folder", "Open Folder…")?,

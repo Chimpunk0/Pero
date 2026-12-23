@@ -8,9 +8,12 @@
 //! name or version of the desktop.
 
 use gtk::{gdk, glib::translate::ToGlibPtr, prelude::*};
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 use wayland_client::{
     backend::{Backend, ObjectId},
@@ -64,7 +67,7 @@ struct Inner {
     ignores_shadow: bool,
     /// Whether the user wants glass.
     on: AtomicBool,
-    blur: Mutex<Option<Blur>>,
+    blurs: Mutex<HashMap<String, Blur>>,
 }
 
 impl Glass {
@@ -106,7 +109,7 @@ impl Glass {
             manager,
             ignores_shadow,
             on: AtomicBool::new(false),
-            blur: Mutex::new(None),
+            blurs: Mutex::new(HashMap::new()),
         })))
     }
 
@@ -115,6 +118,7 @@ impl Glass {
     pub fn prepare(&self, window: &tauri::WebviewWindow, on: bool) -> tauri::Result<()> {
         self.0.on.store(on, Ordering::Relaxed);
         let glass = self.clone();
+        let label = window.label().to_string();
         window.with_webview(move |webview| {
             let page = webview.inner();
             let Some(toplevel) = page.toplevel() else {
@@ -122,7 +126,8 @@ impl Glass {
             };
             page.connect_size_allocate({
                 let glass = glass.clone();
-                move |page, _| match &*glass.0.blur.lock().unwrap() {
+                let label = label.clone();
+                move |page, _| match glass.0.blurs.lock().unwrap().get(&label) {
                     // The surface of a hidden window is gone. Asking to blur
                     // it is an error that would end the program.
                     Some(blur) if page.is_mapped() => glass.0.set_area(blur, page),
@@ -131,7 +136,7 @@ impl Glass {
             });
             // Every time a window is shown, it gets a new surface without blur.
             toplevel.connect_map_event(move |_, _| {
-                glass.0.renew(&page);
+                glass.0.renew(&label, &page);
                 gtk::glib::Propagation::Proceed
             });
         })
@@ -140,30 +145,41 @@ impl Glass {
     /// Turns the glass of the window on or off.
     pub fn show(&self, window: &tauri::WebviewWindow, on: bool) -> tauri::Result<()> {
         let glass = self.clone();
+        let label = window.label().to_string();
         window.with_webview(move |webview| {
             glass.0.on.store(on, Ordering::Relaxed);
             let page = webview.inner();
             // A hidden window gets its blur, or none, when it is shown.
             if page.is_mapped() {
-                glass.0.renew(&page);
+                glass.0.renew(&label, &page);
             }
         })
+    }
+
+    /// Drops the blur handle of a closed window.
+    pub fn forget(&self, label: &str) {
+        if let Some(old) = self.0.blurs.lock().unwrap().remove(label) {
+            old.remove();
+            let _ = self.0.connection.flush();
+        }
     }
 }
 
 impl Inner {
-    /// Replaces the blur of the window with a new one, or with none.
-    fn renew(&self, page: &impl IsA<gtk::Widget>) {
-        let mut blur = self.blur.lock().unwrap();
+    /// Replaces the blur of one window with a new one, or with none.
+    fn renew(&self, label: &str, page: &impl IsA<gtk::Widget>) {
+        let mut blurs = self.blurs.lock().unwrap();
         // First the old one: a surface with two of them is an error.
-        if let Some(old) = blur.take() {
+        if let Some(old) = blurs.remove(label) {
             old.remove();
         }
         let Some(surface) = self.surface_of(page) else {
             return;
         };
         if self.on.load(Ordering::Relaxed) {
-            self.set_area(blur.insert(self.blur(&surface)), page);
+            let blur = self.blur(&surface);
+            self.set_area(&blur, page);
+            blurs.insert(label.to_string(), blur);
             return;
         }
         // KDE's older dialect wants to be told separately.

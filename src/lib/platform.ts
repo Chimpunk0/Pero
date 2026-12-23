@@ -5,13 +5,15 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
   KnownVault,
-  TextDocument,
   OpenedPath,
   Preferences,
   RecoveryDraft,
   SearchHit,
+  TextDocument,
   ThemePreference,
+  TransferredTab,
   Vault,
+  WindowHandoff,
 } from "../types";
 import { baseName, hasEnding, isMarkdownName, joinPath } from "./paths";
 import { normalizePreferences } from "./preferences";
@@ -45,6 +47,11 @@ export async function appVersion(): Promise<string | null> {
 export function glassAtStart(): boolean | null {
   const glass = "__PERO_GLASS__" in window ? window.__PERO_GLASS__ : null;
   return typeof glass === "boolean" ? glass : null;
+}
+
+/** True for extra windows opened alongside the main Pero window. */
+export function isSecondaryWindow(): boolean {
+  return "__PERO_SECONDARY__" in window && window.__PERO_SECONDARY__ === true;
 }
 
 /** Lets the sidebar be see-through, or paints it in its plain color. */
@@ -216,6 +223,34 @@ export async function readImage(path: string): Promise<ArrayBuffer | null> {
 /** Files opened from Finder, dropped on the window, or given as arguments. */
 export async function takeOpenedPaths(): Promise<OpenedPath[]> {
   return isTauri() ? invoke("take_opened_paths") : [];
+}
+
+/** Initial tab or folder handed to a newly opened secondary window. */
+export async function takeWindowHandoff(): Promise<WindowHandoff | null> {
+  return isTauri() ? invoke("take_window_handoff") : null;
+}
+
+/** Opens a new Pero window, optionally with a moved tab, file, or folder. */
+export async function openNewWindow(
+  options: {
+    tab?: TransferredTab;
+    path?: string;
+    vaultPath?: string | null;
+  } = {},
+): Promise<void> {
+  if (!isTauri()) {
+    throw new Error("Opening new windows is available in the desktop app.");
+  }
+  await invoke("open_new_window", {
+    tab: options.tab ?? null,
+    path: options.path ?? null,
+    vaultPath: options.vaultPath ?? null,
+  });
+}
+
+/** Asks every open Pero window to close cleanly. */
+export async function quitApp(): Promise<void> {
+  if (isTauri()) await invoke("quit_app");
 }
 
 export async function revealInFinder(path: string): Promise<void> {

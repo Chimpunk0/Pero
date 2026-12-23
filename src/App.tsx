@@ -59,21 +59,26 @@ import {
   glassAtStart,
   hasBareWindow,
   hasWindowBar,
+  isSecondaryWindow,
   isTauri,
   listObsidianVaults,
   loadPreferences,
   openInObsidian,
+  openNewWindow,
   persistPreferences,
+  quitApp,
   revealInFinder,
   setGlass,
   setNativeTheme,
   syncNativeMenu,
   takeOpenedPaths,
+  takeWindowHandoff,
   type NativeMenuState,
 } from "./lib/platform";
 import {
   addRecentFile,
   DEFAULT_PREFERENCES,
+  normalizePreferences,
   removeRecentFile,
 } from "./lib/preferences";
 import {
@@ -87,7 +92,13 @@ import {
   type CommandId,
   type FormatId,
 } from "./lib/shortcuts";
-import { isDirty, isNote, isPristine, type NoteTab } from "./lib/tabs";
+import {
+  isDirty,
+  isNote,
+  isPristine,
+  toTransferredTab,
+  type NoteTab,
+} from "./lib/tabs";
 import { linkTextFor, resolveFile, splitLink, type TreeRow } from "./lib/vault";
 import type { KnownVault, Preferences, Vault, ViewMode } from "./types";
 import "./styles/theme.css";
@@ -164,8 +175,10 @@ function App() {
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [pendingVisit, setPendingVisit] = useState<PendingVisit | null>(null);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const [focusCount, setFocusCount] = useState(0);
   const panesRef = useRef(new Map<number, NotePaneHandle>());
   const folderClosedRef = useRef(false);
+  const skipPersistRef = useRef(false);
 
   const { recentFiles, theme, transparency } = preferences;
   const hotkeys = useMemo(
@@ -182,6 +195,7 @@ function App() {
   );
   const isDark = theme === "dark" || (theme === "system" && systemIsDark);
   const setPreference = useCallback((change: Partial<Preferences>) => {
+    skipPersistRef.current = false;
     setPreferences((current) => ({ ...current, ...change }));
   }, []);
   const setMode = useCallback(
@@ -263,6 +277,16 @@ function App() {
   useEffect(() => {
     if (!ready || startedRef.current) return;
     startedRef.current = true;
+    if (isSecondaryWindow()) {
+      void takeWindowHandoff()
+        .catch(() => null)
+        .then((handoff) => {
+          if (handoff?.vaultPath) void vault.open(handoff.vaultPath);
+          if (handoff?.tab) documents.adoptTransferred(handoff.tab);
+        })
+        .finally(() => setSessionReady(true));
+      return;
+    }
     if (preferences.vaultPath) void vault.open(preferences.vaultPath);
     void documents
       .restoreSession(preferences.openFiles, preferences.activeFile)
@@ -270,6 +294,37 @@ function App() {
     // Runs once, with the preferences from disk.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const stopPrefs = listen<Preferences>(
+      "preferences-changed",
+      ({ payload }) => {
+        const next = normalizePreferences(payload);
+        skipPersistRef.current = true;
+        setPreferences((current) => ({
+          ...current,
+          theme: next.theme,
+          transparency: next.transparency,
+          fontSize: next.fontSize,
+          writingWidth: next.writingWidth,
+          autoSave: next.autoSave,
+          openInNewTab: next.openInNewTab,
+          ribbonOpen: next.ribbonOpen,
+          hotkeys: next.hotkeys,
+          addedVaults: next.addedVaults,
+          recentFiles: next.recentFiles,
+        }));
+      },
+    );
+    const stopFocus = listen("window-focused", () =>
+      setFocusCount((count) => count + 1),
+    );
+    return () => {
+      void stopPrefs.then((unlisten) => unlisten());
+      void stopFocus.then((unlisten) => unlisten());
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri() || !sessionReady) return;
@@ -289,6 +344,10 @@ function App() {
   );
   useEffect(() => {
     if (!sessionReady || vault.loading) return;
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
     void persistPreferences({
       ...preferences,
       vaultPath,
@@ -662,6 +721,20 @@ function App() {
   const attempt = (action: Promise<void>) =>
     void action.catch((cause) => setError(getErrorMessage(cause)));
 
+  const moveTabToNewWindow = async (tab: NoteTab) => {
+    if (!isTauri() || documents.stateRef.current.tabs.length <= 1) return;
+    if (documents.busyRef.current) return;
+    try {
+      await openNewWindow({
+        tab: toTransferredTab(tab),
+        vaultPath: vault.vaultRef.current?.root ?? null,
+      });
+      documents.detach(tab.id);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    }
+  };
+
   const commands: {
     id: CommandId;
     name: string;
@@ -670,6 +743,18 @@ function App() {
   }[] = [
     { id: "new", name: "Create new note", run: () => createNote() },
     { id: "new-tab", name: "New tab", run: createTab },
+    {
+      id: "new-window",
+      name: "New window",
+      run: () => attempt(openNewWindow()),
+      available: isTauri(),
+    },
+    {
+      id: "move-tab-to-new-window",
+      name: "Move tab to new window",
+      run: () => void moveTabToNewWindow(active),
+      available: isTauri() && state.tabs.length > 1,
+    },
     {
       id: "name-note",
       name: "Name this note",
@@ -840,8 +925,9 @@ function App() {
     if (id !== "switcher" && id !== "palette") setPalette(null);
     if (id.startsWith("recent:"))
       void visit(id.slice("recent:".length), { newTab: true });
-    else if (id === "close" || id === "quit")
-      attempt(getCurrentWindow().close());
+    else if (id === "close") attempt(getCurrentWindow().close());
+    else if (id === "quit")
+      attempt(isTauri() ? quitApp() : getCurrentWindow().close());
     else {
       const command = commands.find((entry) => entry.id === id);
       if (command?.available !== false) command?.run();
@@ -921,7 +1007,7 @@ function App() {
     void syncNativeMenu(recentFiles, JSON.parse(menuState)).catch((cause) =>
       setError(`Native menus could not update: ${getErrorMessage(cause)}`),
     );
-  }, [menuState, recentFiles, preferencesLoaded]);
+  }, [menuState, recentFiles, preferencesLoaded, focusCount]);
 
   // ------------------------------------------------------------------ Menus
 
@@ -1023,6 +1109,7 @@ function App() {
           items: [
             barEntry("new", "New Note"),
             barEntry("new-tab", "New Tab"),
+            barEntry("new-window", "New Window"),
             barEntry("switcher", "Quick Switcher…"),
             barEntry("open", "Open File…"),
             barEntry("open-folder", "Open Folder…"),
@@ -1178,6 +1265,7 @@ function App() {
             ? [
                 "separator" as const,
                 menuEntry("open", "file-input"),
+                menuEntry("new-window", "external-link"),
                 menuEntry("palette", "terminal"),
               ]
             : []),
@@ -1234,6 +1322,16 @@ function App() {
           disabled: others.length === 0,
           onSelect: () => void documents.close(others.map(({ id }) => id)),
         },
+        ...(isTauri()
+          ? [
+              {
+                label: "Move to new window",
+                icon: "external-link" as const,
+                disabled: others.length === 0,
+                onSelect: () => void moveTabToNewWindow(tab),
+              },
+            ]
+          : []),
         "separator",
         {
           label: isMac ? "Reveal in Finder" : "Show in file manager",
@@ -1260,6 +1358,21 @@ function App() {
                 icon: "plus" as const,
                 onSelect: () => void visit(path, { newTab: true }),
               },
+              ...(isTauri()
+                ? [
+                    {
+                      label: "Open in new window",
+                      icon: "external-link" as const,
+                      onSelect: () =>
+                        attempt(
+                          openNewWindow({
+                            path,
+                            vaultPath: vault.vaultRef.current?.root ?? null,
+                          }),
+                        ),
+                    },
+                  ]
+                : []),
             ]
           : [
               {
@@ -1504,6 +1617,9 @@ function App() {
             onClose={(id) => void documents.close([id])}
             onNew={() => run("new-tab")}
             onTabMenu={showTabMenu}
+            onTearOut={
+              isTauri() ? (tab) => void moveTabToNewWindow(tab) : undefined
+            }
           />
           <span className="spacer" data-tauri-drag-region />
           {iconButton(

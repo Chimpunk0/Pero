@@ -150,6 +150,7 @@ vi.mock("./lib/platform", async () => {
   return {
     ...actual,
     isTauri: vi.fn(() => false),
+    isSecondaryWindow: vi.fn(() => false),
     hasBareWindow: vi.fn(() => false),
     hasWindowBar: vi.fn(() => false),
     syncNativeMenu: vi.fn().mockResolvedValue(undefined),
@@ -167,6 +168,9 @@ vi.mock("./lib/platform", async () => {
     findVaultRoot: vi.fn(),
     listObsidianVaults: vi.fn(),
     takeOpenedPaths: vi.fn(),
+    takeWindowHandoff: vi.fn(),
+    openNewWindow: vi.fn(),
+    quitApp: vi.fn(),
     openInObsidian: vi.fn(),
     glassAtStart: vi.fn(),
     appVersion: vi.fn().mockResolvedValue("1.2.3"),
@@ -213,6 +217,7 @@ beforeEach(() => {
   disk = {};
   native.maximized = false;
   vi.mocked(platform.isTauri).mockReturnValue(false);
+  vi.mocked(platform.isSecondaryWindow).mockReturnValue(false);
   vi.mocked(platform.hasBareWindow).mockReturnValue(false);
   vi.mocked(platform.hasWindowBar).mockReturnValue(false);
   vi.mocked(platform.loadRecovery).mockResolvedValue([]);
@@ -225,6 +230,9 @@ beforeEach(() => {
   vi.mocked(platform.findVaultRoot).mockResolvedValue(null);
   vi.mocked(platform.listObsidianVaults).mockResolvedValue([]);
   vi.mocked(platform.takeOpenedPaths).mockResolvedValue([]);
+  vi.mocked(platform.takeWindowHandoff).mockResolvedValue(null);
+  vi.mocked(platform.openNewWindow).mockResolvedValue();
+  vi.mocked(platform.quitApp).mockImplementation(() => native.close());
   vi.mocked(platform.openInObsidian).mockResolvedValue();
   vi.mocked(platform.glassAtStart).mockReturnValue(null);
   vi.mocked(platform.setGlass).mockResolvedValue();
@@ -1571,6 +1579,120 @@ describe("opening a note in Obsidian", () => {
     await run("Open in Obsidian");
     await waitFor(() =>
       expect(platform.openInObsidian).toHaveBeenCalledWith("/vault/Home.md"),
+    );
+  });
+});
+
+describe("multiple windows and tab tear-off", () => {
+  beforeEach(() => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    disk["/notes/a.md"] = "alpha";
+    disk["/notes/b.md"] = "beta";
+  });
+
+  it("lets the user toggle whether external files open in a new tab", async () => {
+    await renderReady();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
+    const toggle = screen.getByRole("switch", {
+      name: "Open files in a new tab",
+    });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    await waitFor(() =>
+      expect(platform.persistPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({ openInNewTab: false }),
+      ),
+    );
+  });
+
+  it("moves a tab with its unsaved edits to a new window from its context menu", async () => {
+    await renderReady({ openFiles: ["/notes/a.md", "/notes/b.md"] });
+    showTab("b");
+    type("edited beta");
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /b/i }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Move to new window" }),
+    );
+    await waitFor(() =>
+      expect(platform.openNewWindow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tab: expect.objectContaining({
+            path: "/notes/b.md",
+            content: "edited beta",
+            savedContent: "beta",
+          }),
+        }),
+      ),
+    );
+    await waitFor(() => expect(tabs()).toEqual(["a"]));
+  });
+
+  it("pops a tab into a new window when dragged below the tab bar", async () => {
+    await renderReady({ openFiles: ["/notes/a.md", "/notes/b.md"] });
+    const tab = screen.getByRole("tab", { name: "b" }).closest(".tab")!;
+    fireEvent.pointerDown(tab, { button: 0, clientX: 120, clientY: 16 });
+    fireEvent.pointerMove(window, { clientX: 120, clientY: 120 });
+    expect(screen.getByRole("status")).toHaveTextContent("New window");
+    fireEvent.pointerUp(window, { clientX: 120, clientY: 120 });
+    await waitFor(() =>
+      expect(platform.openNewWindow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tab: expect.objectContaining({ path: "/notes/b.md" }),
+        }),
+      ),
+    );
+    await waitFor(() => expect(tabs()).toEqual(["a"]));
+  });
+
+  it("cancels tab tear-off when Escape is pressed", async () => {
+    await renderReady({ openFiles: ["/notes/a.md", "/notes/b.md"] });
+    const tab = screen.getByRole("tab", { name: "b" }).closest(".tab")!;
+    fireEvent.pointerDown(tab, { button: 0, clientX: 120, clientY: 16 });
+    fireEvent.pointerMove(window, { clientX: 120, clientY: 120 });
+    expect(screen.getByRole("status")).toHaveTextContent("New window");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window, { clientX: 120, clientY: 120 });
+    expect(platform.openNewWindow).not.toHaveBeenCalled();
+    expect(tabs()).toEqual(["a", "b"]);
+  });
+
+  it("starts a secondary window with its handed-off tab instead of the main session", async () => {
+    vi.mocked(platform.isSecondaryWindow).mockReturnValue(true);
+    vi.mocked(platform.takeWindowHandoff).mockResolvedValue({
+      tab: {
+        path: "/notes/b.md",
+        name: "b.md",
+        named: false,
+        content: "unsaved beta",
+        savedContent: "beta",
+        revision: "revision of beta",
+        lineSeparator: "\n",
+        folder: "/notes",
+      },
+      vaultPath: null,
+    });
+    await renderReady({ openFiles: ["/notes/a.md"] });
+    await waitFor(() => expect(tabs()).toEqual(["b (unsaved changes)"]));
+    expect(editor().textContent).toBe("unsaved beta");
+  });
+
+  it("applies shared preference updates broadcast from another window", async () => {
+    await renderReady({ theme: "light", openInNewTab: true });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    const callsBefore = vi.mocked(platform.persistPreferences).mock.calls
+      .length;
+    await act(async () => {
+      native.listeners.get("preferences-changed")!({
+        payload: { ...DEFAULT_PREFERENCES, theme: "dark", openInNewTab: false },
+      });
+    });
+    await waitFor(() =>
+      expect(document.documentElement.dataset.theme).toBe("dark"),
+    );
+    expect(vi.mocked(platform.persistPreferences).mock.calls.length).toBe(
+      callsBefore,
     );
   });
 });

@@ -1,8 +1,8 @@
 use crate::document::{atomic_write, Access};
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path, sync::Mutex};
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryDraft {
     path: Option<String>,
@@ -11,6 +11,43 @@ pub struct RecoveryDraft {
     saved_content: String,
     revision: Option<String>,
     line_separator: String,
+}
+
+impl RecoveryDraft {
+    pub fn new(
+        path: Option<String>,
+        name: String,
+        content: String,
+        saved_content: String,
+        revision: Option<String>,
+        line_separator: String,
+    ) -> Self {
+        Self {
+            path,
+            name,
+            content,
+            saved_content,
+            revision,
+            line_separator,
+        }
+    }
+}
+
+/// Keeps each open window's unsaved drafts separate in memory, and writes them
+/// together into `recovery.json` so closing one window never erases another's.
+#[derive(Default)]
+pub struct RecoveryStore(Mutex<BTreeMap<String, Vec<RecoveryDraft>>>);
+
+impl RecoveryStore {
+    pub fn update(&self, window: &str, drafts: Vec<RecoveryDraft>) -> Vec<RecoveryDraft> {
+        let mut store = self.0.lock().unwrap();
+        if drafts.is_empty() {
+            store.remove(window);
+        } else {
+            store.insert(window.to_string(), drafts);
+        }
+        store.values().flatten().cloned().collect()
+    }
 }
 
 /// Older versions of Pero stored one draft instead of a list. Reading both
@@ -127,5 +164,17 @@ mod tests {
         fs::write(&path, "damaged").unwrap();
         assert!(load(&path).is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), "damaged");
+    }
+
+    #[test]
+    fn clearing_one_windows_drafts_keeps_another_windows_drafts() {
+        let store = RecoveryStore::default();
+        store.update("main", vec![draft("a.md", "from main")]);
+        let combined = store.update("window-1", vec![draft("b.md", "from second")]);
+        assert_eq!(combined.len(), 2);
+
+        let after_second_closes = store.update("window-1", Vec::new());
+        assert_eq!(after_second_closes.len(), 1);
+        assert_eq!(after_second_closes[0].name, "a.md");
     }
 }

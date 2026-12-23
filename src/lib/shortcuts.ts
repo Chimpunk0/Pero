@@ -13,6 +13,8 @@ export type FormatId = (typeof FORMATS)[number];
 export type CommandId =
   | "new"
   | "new-tab"
+  | "new-window"
+  | "move-tab-to-new-window"
   | "name-note"
   | "open"
   | "open-folder"
@@ -52,6 +54,7 @@ export type Hotkeys = Partial<Record<CommandId, string>>;
 export const DEFAULT_HOTKEYS: Hotkeys = {
   new: "Mod+N",
   "new-tab": "Mod+T",
+  "new-window": "Mod+Shift+N",
   "name-note": "F2",
   switcher: "Mod+O",
   palette: "Mod+P",

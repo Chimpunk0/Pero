@@ -4,13 +4,32 @@ mod menu;
 mod opened;
 mod preferences;
 mod recovery;
+mod single_instance;
 mod vault;
 
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+};
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, State, Theme, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
+
+/// Whether files opened from outside Pero should open as a new tab in an
+/// existing window (true) or in a new window (false).
+struct OpenPreference(AtomicBool);
+
+/// Gives every secondary window a unique label: `window-1`, `window-2`, ...
+struct WindowCounter(AtomicU64);
+
+fn next_window_label(app: &AppHandle) -> String {
+    let number = app
+        .state::<WindowCounter>()
+        .0
+        .fetch_add(1, Ordering::Relaxed);
+    format!("window-{number}")
+}
 
 fn preferences_path(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -60,17 +79,38 @@ async fn load_preferences(app: AppHandle) -> Result<preferences::Preferences, St
 
 #[tauri::command]
 async fn save_preferences(
+    window: WebviewWindow,
     app: AppHandle,
     preferences: preferences::Preferences,
 ) -> Result<(), String> {
     let path = preferences_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || preferences::save(&path, preferences))
-        .await
-        .map_err(|error| format!("Preferences could not be saved: {error}"))?
+    let label = window.label().to_string();
+    let is_main = label == "main";
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        preferences::save_for_window(&path, preferences, is_main)
+    })
+    .await
+    .map_err(|error| format!("Preferences could not be saved: {error}"))??;
+    app.state::<OpenPreference>()
+        .0
+        .store(saved.open_in_new_tab, Ordering::Relaxed);
+    for (other_label, other) in app.webview_windows() {
+        if other_label != label {
+            let _ = other.emit("preferences-changed", &saved);
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
-async fn load_recovery(app: AppHandle) -> Result<Vec<recovery::RecoveryDraft>, String> {
+async fn load_recovery(
+    window: WebviewWindow,
+    app: AppHandle,
+) -> Result<Vec<recovery::RecoveryDraft>, String> {
+    // Recovery drafts belong to app startup, not to extra windows opened later.
+    if window.label() != "main" {
+        return Ok(Vec::new());
+    }
     let path = preferences_path(&app)?.with_file_name("recovery.json");
     tauri::async_runtime::spawn_blocking(move || recovery::load(&path))
         .await
@@ -78,9 +118,16 @@ async fn load_recovery(app: AppHandle) -> Result<Vec<recovery::RecoveryDraft>, S
 }
 
 #[tauri::command]
-async fn save_recovery(app: AppHandle, drafts: Vec<recovery::RecoveryDraft>) -> Result<(), String> {
+async fn save_recovery(
+    window: WebviewWindow,
+    app: AppHandle,
+    drafts: Vec<recovery::RecoveryDraft>,
+) -> Result<(), String> {
+    let combined = app
+        .state::<recovery::RecoveryStore>()
+        .update(window.label(), drafts);
     let path = preferences_path(&app)?.with_file_name("recovery.json");
-    tauri::async_runtime::spawn_blocking(move || recovery::save(&path, &drafts))
+    tauri::async_runtime::spawn_blocking(move || recovery::save(&path, &combined))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -128,22 +175,170 @@ async fn read_image(path: String) -> Result<tauri::ipc::Response, String> {
 }
 
 #[tauri::command]
-fn take_opened_paths(opened: State<opened::OpenedPaths>) -> Vec<opened::OpenedPath> {
-    opened.take()
+fn take_opened_paths(
+    window: WebviewWindow,
+    opened: State<opened::OpenedPaths>,
+) -> Vec<opened::OpenedPath> {
+    opened.take_for(window.label())
 }
 
-/// Keeps the paths and tells the interface to come and collect them.
-fn hand_over(app: &AppHandle, paths: Vec<PathBuf>) {
-    app.state::<opened::OpenedPaths>().add(paths);
-    let _ = app.emit("paths-opened", ());
+#[tauri::command]
+fn take_window_handoff(
+    window: WebviewWindow,
+    opened: State<opened::OpenedPaths>,
+) -> Option<opened::WindowHandoff> {
+    opened.take_handoff(window.label())
+}
+
+/// Opens a new Pero window, optionally preloaded with a moved tab, a file path,
+/// or a vault folder.
+#[tauri::command]
+async fn open_new_window(
+    app: AppHandle,
+    tab: Option<opened::TransferredTab>,
+    path: Option<String>,
+    vault_path: Option<String>,
+) -> Result<(), String> {
+    let label = next_window_label(&app);
+    let prefs_path = preferences_path(&app)?;
+    let prefs = tauri::async_runtime::spawn_blocking(move || preferences::load(&prefs_path))
+        .await
+        .map_err(|error| format!("Preferences could not be loaded: {error}"))?;
+
+    if let Some(tab) = tab {
+        if let Some(draft) = tab.to_recovery_draft() {
+            let combined = app
+                .state::<recovery::RecoveryStore>()
+                .update(&label, vec![draft]);
+            let recovery_path = preferences_path(&app)?.with_file_name("recovery.json");
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                recovery::save(&recovery_path, &combined)
+            })
+            .await;
+        }
+        app.state::<opened::OpenedPaths>().set_handoff(
+            &label,
+            opened::WindowHandoff {
+                tab: Some(tab),
+                vault_path,
+            },
+        );
+    } else {
+        if let Some(path) = path {
+            app.state::<opened::OpenedPaths>()
+                .add_for(&label, [PathBuf::from(path)]);
+        }
+        if vault_path.is_some() {
+            app.state::<opened::OpenedPaths>().set_handoff(
+                &label,
+                opened::WindowHandoff {
+                    tab: None,
+                    vault_path,
+                },
+            );
+        }
+    }
+
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let app_for_window = app.clone();
+    let theme = prefs.theme.clone();
+    let transparency = prefs.transparency;
+    app.run_on_main_thread(move || {
+        let result = open_window(&app_for_window, &label, &theme, transparency)
+            .map(|_| ())
+            .map_err(|error| format!("Could not open a new window: {error}"));
+        let _ = tx.send(result);
+    })
+    .map_err(|error| format!("Could not open a new window: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv()
+            .unwrap_or_else(|_| Err("Could not open a new window.".to_string()))
+    })
+    .await
+    .map_err(|error| format!("Could not open a new window: {error}"))?
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    for window in app.webview_windows().values() {
+        let _ = window.close();
+    }
+}
+
+/// Picks the best existing window: the focused one, else `main`, else any open window.
+fn target_window(app: &AppHandle) -> Option<WebviewWindow> {
+    let windows = app.webview_windows();
+    if let Some(focused) = windows
+        .values()
+        .find(|window| window.is_focused().unwrap_or(false))
+    {
+        return Some(focused.clone());
+    }
+    if let Some(main) = windows.get("main") {
+        return Some(main.clone());
+    }
+    windows.values().next().cloned()
+}
+
+fn focus_window(window: &WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+/// Keeps the paths for one specific window and notifies only that window.
+fn hand_over_to(app: &AppHandle, label: &str, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    app.state::<opened::OpenedPaths>().add_for(label, paths);
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.emit("paths-opened", ());
+    }
+}
+
+/// Routes files opened from outside Pero (file manager, CLI, macOS Finder)
+/// either to a new tab in the active window or to a brand new window.
+fn handle_external_paths(app: &AppHandle, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        if let Some(window) = target_window(app) {
+            focus_window(&window);
+        } else if let Ok(path) = preferences_path(app) {
+            let prefs = preferences::load(&path);
+            let _ = open_window(app, "main", &prefs.theme, prefs.transparency);
+        }
+        return;
+    }
+
+    let open_in_new_tab = app.state::<OpenPreference>().0.load(Ordering::Relaxed);
+    if let Some(window) = open_in_new_tab.then(|| target_window(app)).flatten() {
+        hand_over_to(app, window.label(), paths);
+        focus_window(&window);
+        return;
+    }
+
+    let label = if app.webview_windows().is_empty() {
+        "main".to_string()
+    } else {
+        next_window_label(app)
+    };
+    app.state::<opened::OpenedPaths>().add_for(&label, paths);
+    let prefs = preferences_path(app)
+        .map(|path| preferences::load(&path))
+        .unwrap_or_default();
+    let _ = open_window(app, &label, &prefs.theme, prefs.transparency);
 }
 
 #[tauri::command]
 fn sync_native_menu(
+    window: WebviewWindow,
     app: AppHandle,
     recent_files: Vec<preferences::RecentFile>,
     state: menu::MenuState,
 ) -> Result<(), String> {
+    if app.webview_windows().len() > 1 && !window.is_focused().unwrap_or(false) {
+        return Ok(());
+    }
     menu::install(&app, &recent_files, &state).map_err(|error| error.to_string())
 }
 
@@ -170,16 +365,25 @@ fn remove_title_bar(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Opens the window described in `tauri.conf.json`. This happens here because
+/// Opens a Pero window based on `tauri.conf.json`. This happens here because
 /// only the running program can find out if the system offers frosted glass.
-fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Result<()> {
-    let glass = glass::Glass::find();
+fn open_window(
+    app: &AppHandle,
+    label: &str,
+    theme: &str,
+    transparency: bool,
+) -> tauri::Result<WebviewWindow> {
+    let glass = app.try_state::<glass::Glass>();
     // What the interface reads: null without glass, or whether it is on.
     let state = match &glass {
         Some(_) => transparency.to_string(),
         None => "null".into(),
     };
-    let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+    let mut config = app.config().app.windows[0].clone();
+    config.label = label.to_string();
+    config.center = label == "main";
+
+    let window = WebviewWindowBuilder::from_config(app, &config)?
         // On Windows, Pero draws the menu bar and window buttons in one bar.
         // Tauri keeps the shadow and resize borders for undecorated windows there.
         .decorations(!cfg!(windows))
@@ -195,25 +399,61 @@ fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Resul
             "dark" => Some(Theme::Dark),
             _ => None,
         })
-        // Tells the interface about it before it draws anything.
-        .initialization_script(format!("window.__PERO_GLASS__ = {state};"))
+        // Tells the interface about glass and window role before it draws anything.
+        .initialization_script(format!(
+            "window.__PERO_GLASS__ = {state}; window.__PERO_SECONDARY__ = {};",
+            label != "main"
+        ))
         .build()?;
     #[cfg(target_os = "linux")]
     remove_title_bar(&window)?;
     if let Some(glass) = glass {
         glass.prepare(&window, transparency)?;
-        app.manage(glass);
     }
     #[cfg(target_os = "linux")]
     window.show()?;
-    Ok(())
+    Ok(window)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            let config_dir = app
+                .path()
+                .app_config_dir()
+                .map_err(|error| format!("Could not locate the preferences folder: {error}"))?;
+            let launch = single_instance::LaunchMessage {
+                cwd: std::env::current_dir()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                args: std::env::args().skip(1).collect(),
+            };
+            let handle = app.handle().clone();
+            match single_instance::start(&config_dir, &launch, move |incoming| {
+                let paths =
+                    opened::from_arguments_in(incoming.args.into_iter(), Path::new(&incoming.cwd));
+                let app_for_main = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    handle_external_paths(&app_for_main, paths);
+                });
+            }) {
+                single_instance::Outcome::Primary(guard) => {
+                    app.manage(guard);
+                }
+                single_instance::Outcome::Forwarded => {
+                    std::process::exit(0);
+                }
+                single_instance::Outcome::Standalone => {}
+            }
+
             let preferences = preferences::load(&preferences_path(app.handle())?);
+            app.state::<OpenPreference>()
+                .0
+                .store(preferences.open_in_new_tab, Ordering::Relaxed);
+            if let Some(glass) = glass::Glass::find() {
+                app.manage(glass);
+            }
             menu::install(
                 app.handle(),
                 &preferences.recent_files,
@@ -224,18 +464,42 @@ pub fn run() {
                 },
             )?;
             app.state::<opened::OpenedPaths>()
-                .add(opened::from_arguments(std::env::args().skip(1)));
-            open_window(app.handle(), &preferences.theme, preferences.transparency)?;
+                .add_for("main", opened::from_arguments(std::env::args().skip(1)));
+            open_window(
+                app.handle(),
+                "main",
+                &preferences.theme,
+                preferences.transparency,
+            )?;
             Ok(())
         })
         .manage(opened::OpenedPaths::default())
-        .on_window_event(|window, event| {
-            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                hand_over(window.app_handle(), paths.clone());
+        .manage(recovery::RecoveryStore::default())
+        .manage(OpenPreference(AtomicBool::new(true)))
+        .manage(WindowCounter(AtomicU64::new(1)))
+        .on_window_event(|window, event| match event {
+            WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                hand_over_to(window.app_handle(), window.label(), paths.clone());
             }
+            WindowEvent::Focused(true) => {
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    let _ = webview.emit("window-focused", ());
+                }
+            }
+            WindowEvent::Destroyed => {
+                let app = window.app_handle();
+                app.state::<opened::OpenedPaths>()
+                    .remove_window(window.label());
+                if let Some(glass) = app.try_state::<glass::Glass>() {
+                    glass.forget(window.label());
+                }
+            }
+            _ => {}
         })
         .on_menu_event(|app, event| {
-            let _ = app.emit("menu-action", event.id().as_ref());
+            if let Some(window) = target_window(app) {
+                let _ = window.emit("menu-action", event.id().as_ref());
+            }
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -254,7 +518,10 @@ pub fn run() {
             find_vault_root,
             list_obsidian_vaults,
             read_image,
-            take_opened_paths
+            take_opened_paths,
+            take_window_handoff,
+            open_new_window,
+            quit_app
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Pero")
@@ -263,7 +530,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
                 let paths = urls.iter().filter_map(|url| url.to_file_path().ok());
-                hand_over(_app, paths.collect());
+                handle_external_paths(_app, paths.collect());
             }
         });
 }

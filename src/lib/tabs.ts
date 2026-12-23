@@ -1,4 +1,9 @@
-import type { LineSeparator, TextDocument, RecoveryDraft } from "../types";
+import type {
+  LineSeparator,
+  RecoveryDraft,
+  TextDocument,
+  TransferredTab,
+} from "../types";
 import { folderOf, isMarkdownName } from "./paths";
 
 /** One open note. Every tab keeps its own text, so switching loses nothing. */
@@ -76,6 +81,29 @@ export function fromDisk(file: TextDocument): NewTab {
 export function toDraft(tab: NoteTab): RecoveryDraft {
   const { path, name, content, savedContent, revision, lineSeparator } = tab;
   return { path, name, content, savedContent, revision, lineSeparator };
+}
+
+export function toTransferredTab(tab: NoteTab): TransferredTab {
+  const {
+    path,
+    name,
+    named,
+    content,
+    savedContent,
+    revision,
+    lineSeparator,
+    folder,
+  } = tab;
+  return {
+    path,
+    name,
+    named,
+    content,
+    savedContent,
+    revision,
+    lineSeparator,
+    folder,
+  };
 }
 
 /** False for plain text and code, which are shown as they are. */

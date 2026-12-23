@@ -55,4 +55,6 @@ impl Glass {
         let effects = EffectsBuilder::new().effects([Effect::Sidebar, Effect::Acrylic]);
         window.set_effects(on.then(|| effects.build()))
     }
+
+    pub fn forget(&self, _label: &str) {}
 }

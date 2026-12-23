@@ -23,6 +23,8 @@ export interface Preferences {
   sidebarWidth: number;
   outlineOpen: boolean;
   autoSave: boolean;
+  /** Opens files from outside Pero in a new tab of an existing window. */
+  openInNewTab: boolean;
   /** The narrow bar with buttons at the left edge. */
   ribbonOpen: boolean;
   /** Only the hotkeys that differ from the standard ones. */
@@ -77,4 +79,20 @@ export interface SearchHit {
 export interface OpenedPath {
   path: string;
   isFolder: boolean;
+}
+
+export interface TransferredTab {
+  path: string | null;
+  name: string;
+  named: boolean;
+  content: string;
+  savedContent: string;
+  revision: string | null;
+  lineSeparator: LineSeparator;
+  folder: string | null;
+}
+
+export interface WindowHandoff {
+  tab: TransferredTab | null;
+  vaultPath: string | null;
 }

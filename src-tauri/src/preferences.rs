@@ -30,6 +30,8 @@ pub struct Preferences {
     sidebar_width: u16,
     outline_open: bool,
     auto_save: bool,
+    /// Opens files from the file manager in a new tab of an existing window.
+    pub open_in_new_tab: bool,
     ribbon_open: bool,
     /// Hotkeys the user changed, by command. An empty text means "none".
     hotkeys: BTreeMap<String, String>,
@@ -54,6 +56,7 @@ impl Default for Preferences {
             sidebar_width: 270,
             outline_open: false,
             auto_save: false,
+            open_in_new_tab: true,
             ribbon_open: false,
             hotkeys: BTreeMap::new(),
             added_vaults: Vec::new(),
@@ -99,20 +102,40 @@ pub fn load(path: &Path) -> Preferences {
         .unwrap_or_default()
 }
 
-pub fn save(path: &Path, preferences: Preferences) -> Result<(), String> {
+/// Saves preferences and returns the normalized copy. Secondary windows keep
+/// the main window's saved session (`open_files`, `active_file`, `vault_path`)
+/// intact while still sharing settings and recent files.
+pub fn save_for_window(
+    path: &Path,
+    mut preferences: Preferences,
+    is_main: bool,
+) -> Result<Preferences, String> {
+    if !is_main {
+        let existing = load(path);
+        preferences.vault_path = existing.vault_path;
+        preferences.open_files = existing.open_files;
+        preferences.active_file = existing.active_file;
+        preferences.recent_files.extend(existing.recent_files);
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("Could not create the preferences folder: {error}"))?;
     }
-    let json = serde_json::to_vec_pretty(&normalized(preferences))
+    let normalized = normalized(preferences);
+    let json = serde_json::to_vec_pretty(&normalized)
         .map_err(|error| format!("Could not encode preferences: {error}"))?;
-    atomic_write(path, &json, None, Access::Private)
+    atomic_write(path, &json, None, Access::Private)?;
+    Ok(normalized)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    fn save(path: &Path, preferences: Preferences) -> Result<(), String> {
+        save_for_window(path, preferences, true).map(|_| ())
+    }
 
     #[test]
     fn corrupt_preferences_fall_back_to_defaults() {
@@ -141,6 +164,7 @@ mod tests {
         assert!(loaded.sidebar_open);
         assert!(loaded.transparency);
         assert!(!loaded.auto_save);
+        assert!(loaded.open_in_new_tab);
         assert!(!loaded.ribbon_open);
         assert!(loaded.hotkeys.is_empty());
     }
@@ -206,5 +230,43 @@ mod tests {
         let normalized = normalized(preferences);
         assert_eq!(normalized.recent_files.len(), 2);
         assert_eq!(normalized.recent_files[0].name, "new a");
+    }
+
+    #[test]
+    fn secondary_window_saves_settings_without_overwriting_main_session() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("preferences.json");
+        save(
+            &path,
+            Preferences {
+                theme: "light".into(),
+                open_in_new_tab: true,
+                vault_path: Some("/vault".into()),
+                open_files: vec!["/vault/a.md".into(), "/vault/b.md".into()],
+                active_file: Some("/vault/b.md".into()),
+                ..Preferences::default()
+            },
+        )
+        .unwrap();
+
+        let saved = save_for_window(
+            &path,
+            Preferences {
+                theme: "dark".into(),
+                open_in_new_tab: false,
+                vault_path: None,
+                open_files: vec!["/other.md".into()],
+                active_file: Some("/other.md".into()),
+                ..Preferences::default()
+            },
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(saved.theme, "dark");
+        assert!(!saved.open_in_new_tab);
+        assert_eq!(saved.vault_path.as_deref(), Some("/vault"));
+        assert_eq!(saved.open_files, ["/vault/a.md", "/vault/b.md"]);
+        assert_eq!(saved.active_file.as_deref(), Some("/vault/b.md"));
     }
 }

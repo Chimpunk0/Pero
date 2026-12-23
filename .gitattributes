@@ -1,0 +1,3 @@
+# Windows would otherwise change the line endings of every file, and the
+# format check would then complain about all of them.
+* text=auto eol=lf

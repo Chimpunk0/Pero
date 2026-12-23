@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fileNameFor, isInside, joinPath } from "./paths";
+import {
+  fileNameFor,
+  folderOf,
+  isInside,
+  joinPath,
+  shortFolder,
+  withoutExtension,
+} from "./paths";
 
 describe("file names", () => {
   it("turns a title into a safe file name", () => {
@@ -23,6 +30,15 @@ describe("file names", () => {
     expect(joinPath("/notes/a", "../b/c.md")).toBe("/notes/b/c.md");
     expect(joinPath("/a", "../../b.md")).toBe("/b.md");
     expect(joinPath("sub", "../b.md")).toBe("b.md");
+    expect(joinPath("C:\\notes", "./x/y.md")).toBe("C:\\notes\\x\\y.md");
+    expect(joinPath("", "x.md")).toBe("x.md");
+  });
+
+  it("handles both kinds of separators for folders and extensions", () => {
+    expect(folderOf("/a/b/c.md")).toBe("/a/b");
+    expect(folderOf("C:\\notes\\c.md")).toBe("C:\\notes");
+    expect(shortFolder("/a/b/c/d.md")).toBe("b / c");
+    expect(withoutExtension("v1.2 notes.MD")).toBe("v1.2 notes");
   });
 
   it("does not mistake similar folder names for a parent folder", () => {

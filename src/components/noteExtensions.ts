@@ -120,9 +120,7 @@ export const sourceProperties = StateField.define({
 });
 
 /** Suggests notes from the folder after typing `[[`. */
-export function completeNoteLink(
-  context: CompletionContext,
-): CompletionResult | null {
+function completeNoteLink(context: CompletionContext): CompletionResult | null {
   const typed = context.matchBefore(/\[\[[^[\]\n|#]*$/);
   if (!typed) return null;
   const { suggestions } = context.state.facet(noteContext);

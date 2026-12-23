@@ -55,7 +55,7 @@ import type { FormatId } from "../lib/shortcuts";
 import type { LineSeparator } from "../types";
 import { livePreviewExtension } from "./livePreview";
 import { editingState } from "./liveState";
-import { formatTableCell, insertTable } from "./tableEditor";
+import { formatTableCell, insertTable } from "./tableCommands";
 import {
   focusTitle,
   noteLinkCompletion,

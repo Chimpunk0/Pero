@@ -1,9 +1,10 @@
+import { memo } from "react";
 import { shortFolder, withoutExtension } from "../lib/paths";
 import type { KnownVault, RecentFile } from "../types";
 import { Icon } from "./Icon";
 
 /** The sidebar while no folder is open. */
-export function StartPane({
+export const StartPane = memo(function StartPane({
   vaults,
   recentFiles,
   loading,
@@ -62,4 +63,4 @@ export function StartPane({
       )}
     </div>
   );
-}
+});

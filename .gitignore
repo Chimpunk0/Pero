@@ -22,8 +22,6 @@ dist-ssr
 *.sln
 *.sw?
 
-.vscode/extensions.json
-
 CLAUDE.md
 
 

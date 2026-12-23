@@ -20,6 +20,7 @@ import {
   neighbourTab,
   removeTab,
   replaceTab,
+  restoreTabs,
   updateTab,
   type NewTab,
   type NoteTab,
@@ -55,6 +56,7 @@ interface Options {
 
 const AUTO_SAVE_DELAY = 1500;
 const DISK_CHECK_INTERVAL = 5000;
+const MAX_CLOSED_TABS = 15;
 const UNAVAILABLE = "unavailable";
 
 /**
@@ -78,6 +80,11 @@ export function useDocuments(options: Options) {
   const answerRef = useRef<((answer: UnsavedDecision) => void) | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("ready");
   const saveStateTimer = useRef<number | undefined>(undefined);
+  const [closedPaths, setClosedPaths] = useState<string[]>([]);
+  const closedPathsRef = useRef(closedPaths);
+  closedPathsRef.current = closedPaths;
+
+  useEffect(() => () => window.clearTimeout(saveStateTimer.current), []);
 
   // Only one dialog may be open at a time.
   const [busy, setBusy] = useState(false);
@@ -115,7 +122,7 @@ export function useDocuments(options: Options) {
     }
   }
 
-  function showSaveState(next: SaveState) {
+  const showSaveState = useCallback((next: SaveState) => {
     window.clearTimeout(saveStateTimer.current);
     setSaveState(next);
     if (next === "saved")
@@ -123,25 +130,43 @@ export function useDocuments(options: Options) {
         () => setSaveState("ready"),
         1600,
       );
-  }
+  }, []);
 
-  function activate(id: number) {
-    if (find(id)) change((current) => ({ ...current, activeId: id }));
-  }
+  const activate = useCallback(
+    (id: number) => {
+      if (stateRef.current.tabs.some((tab) => tab.id === id))
+        change((current) => ({ ...current, activeId: id }));
+    },
+    [change],
+  );
 
-  function edit(id: number, content: string) {
-    if (find(id)?.content === content) return;
-    change((current) => updateTab(current, id, { content }));
-    showSaveState("ready");
-  }
+  const showNeighbour = useCallback(
+    (step: 1 | -1) => activate(neighbourTab(stateRef.current, step)),
+    [activate],
+  );
+
+  const edit = useCallback(
+    (id: number, content: string) => {
+      if (
+        stateRef.current.tabs.find((tab) => tab.id === id)?.content === content
+      )
+        return;
+      change((current) => updateTab(current, id, { content }));
+      showSaveState("ready");
+    },
+    [change, showSaveState],
+  );
 
   /** Names a note that has no file yet. Save then suggests this name. */
-  function rename(id: number, title: string) {
-    if (find(id)?.path === null)
-      change((current) =>
-        updateTab(current, id, { name: fileNameFor(title), named: true }),
-      );
-  }
+  const rename = useCallback(
+    (id: number, title: string) => {
+      if (stateRef.current.tabs.find((tab) => tab.id === id)?.path === null)
+        change((current) =>
+          updateTab(current, id, { name: fileNameFor(title), named: true }),
+        );
+    },
+    [change],
+  );
 
   function create(note: NewTab = {}): NoteTab | null {
     if (!optionsRef.current.ready || busyRef.current) return null;
@@ -228,19 +253,17 @@ export function useDocuments(options: Options) {
 
   /** Brings back the notes from last time. Missing files are skipped. */
   async function restoreSession(paths: string[], active: string | null) {
-    for (const path of paths) {
-      if (stateRef.current.tabs.some((tab) => tab.path === path)) continue;
-      const file = await enqueue(() => readTextFile(path)).catch(() => null);
-      if (!file) continue;
-      // Do not pull the user away from a recovered draft, or from something
-      // they already started typing.
-      change((state) => ({
-        ...addTab(state, fromDisk(file)),
-        ...(isDirty(activeTab(state)) && { activeId: state.activeId }),
-      }));
-    }
-    const wanted = stateRef.current.tabs.find((tab) => tab.path === active);
-    if (wanted && !isDirty(activeTab(stateRef.current))) activate(wanted.id);
+    const unique = Array.from(new Set(paths)).filter(
+      (path) => !stateRef.current.tabs.some((tab) => tab.path === path),
+    );
+    const files = (
+      await Promise.all(
+        unique.map((path) =>
+          enqueue(() => readTextFile(path)).catch(() => null),
+        ),
+      )
+    ).filter((file): file is TextDocument => file !== null);
+    if (files.length > 0) change((state) => restoreTabs(state, files, active));
   }
 
   function restoreDrafts(drafts: RecoveryDraft[]) {
@@ -341,6 +364,10 @@ export function useDocuments(options: Options) {
     // Somebody choosing a place in Save As may want to leave the original as
     // it is, so wait until the dialog is closed.
     if (!options.autoSave || !options.ready || busy) return;
+    const hasPending = state.tabs.some(
+      (tab) => tab.path && isDirty(tab) && !tab.diskRevision && !tab.keptOver,
+    );
+    if (!hasPending) return;
     const timer = window.setTimeout(() => {
       if (busyRef.current) return;
       for (const tab of stateRef.current.tabs) {
@@ -363,11 +390,11 @@ export function useDocuments(options: Options) {
     });
   }
 
-  function answer(decision: UnsavedDecision) {
+  const answer = useCallback((decision: UnsavedDecision) => {
     setQuestion(null);
     answerRef.current?.(decision);
     answerRef.current = null;
-  }
+  }, []);
 
   /** True once the text of a tab is saved, or given up on purpose. */
   async function settle(id: number, reason: string): Promise<boolean> {
@@ -400,9 +427,29 @@ export function useDocuments(options: Options) {
     await exclusively(async () => {
       for (const id of ids) {
         if (!(await settle(id, "closing it"))) return;
+        const closedPath = find(id)?.path;
         change((state) => removeTab(state, id));
+        if (closedPath)
+          setClosedPaths((list) =>
+            [...list.filter((entry) => entry !== closedPath), closedPath].slice(
+              -MAX_CLOSED_TABS,
+            ),
+          );
       }
     });
+  }
+
+  /** Reopens the most recently closed saved file in a new tab. */
+  async function reopenClosed(): Promise<NoteTab | null> {
+    const remaining = [...closedPathsRef.current];
+    while (remaining.length > 0) {
+      const path = remaining.pop()!;
+      if (stateRef.current.tabs.some((tab) => tab.path === path)) continue;
+      setClosedPaths(remaining);
+      return open(path, { newTab: true });
+    }
+    setClosedPaths([]);
+    return null;
   }
 
   /**
@@ -508,15 +555,18 @@ export function useDocuments(options: Options) {
   }
 
   /** Keeps the user's text. Saving will ask for a different file. */
-  function keepMine(id: number) {
-    change((state) => {
-      const tab = state.tabs.find((candidate) => candidate.id === id);
-      return updateTab(state, id, {
-        keptOver: tab?.diskRevision ?? null,
-        diskRevision: null,
+  const keepMine = useCallback(
+    (id: number) => {
+      change((state) => {
+        const tab = state.tabs.find((candidate) => candidate.id === id);
+        return updateTab(state, id, {
+          keptOver: tab?.diskRevision ?? null,
+          diskRevision: null,
+        });
       });
-    });
-  }
+    },
+    [change],
+  );
 
   return {
     state,
@@ -527,9 +577,11 @@ export function useDocuments(options: Options) {
     question,
     answer,
     saveState,
+    canReopen: closedPaths.some(
+      (path) => !state.tabs.some((tab) => tab.path === path),
+    ),
     activate,
-    showNeighbour: (step: 1 | -1) =>
-      activate(neighbourTab(stateRef.current, step)),
+    showNeighbour,
     edit,
     rename,
     create,
@@ -542,6 +594,7 @@ export function useDocuments(options: Options) {
     detach,
     save,
     close,
+    reopenClosed,
     settleAll,
     reload,
     keepMine,

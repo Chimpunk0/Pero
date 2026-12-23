@@ -1,10 +1,15 @@
 use crate::document::{atomic_write, Access};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, HashSet},
     fs,
     path::Path,
+    sync::Mutex,
 };
+
+/// Keeps two windows from overwriting each other when they save at once.
+static SAVE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,29 +98,44 @@ fn normalized(mut preferences: Preferences) -> Preferences {
     preferences
 }
 
-pub fn load(path: &Path) -> Preferences {
-    let Ok(contents) = fs::read_to_string(path) else {
+/// Reads every setting on its own. If one has the wrong type, only that one
+/// goes back to its default, and the user keeps all the others.
+fn parse(contents: &str) -> Preferences {
+    let Ok(Value::Object(mut settings)) = serde_json::from_str(contents) else {
         return Preferences::default();
     };
-    serde_json::from_str::<Preferences>(&contents)
-        .map(normalized)
+    settings.retain(|name, value| {
+        // Settings that are missing get their default, so an object with just
+        // this one can only fail because of its value.
+        let alone = Map::from_iter([(name.clone(), value.clone())]);
+        serde_json::from_value::<Preferences>(Value::Object(alone)).is_ok()
+    });
+    serde_json::from_value(Value::Object(settings)).unwrap_or_default()
+}
+
+pub fn load(path: &Path) -> Preferences {
+    fs::read_to_string(path)
+        .map(|contents| normalized(parse(&contents)))
         .unwrap_or_default()
 }
 
 /// Saves preferences and returns the normalized copy. Secondary windows keep
 /// the main window's saved session (`open_files`, `active_file`, `vault_path`)
 /// intact while still sharing settings and recent files.
+///
+/// The recent files are taken as they are. Every window already knows the full
+/// list, and adding the stored ones again would undo "Clear Recent Notes".
 pub fn save_for_window(
     path: &Path,
     mut preferences: Preferences,
     is_main: bool,
 ) -> Result<Preferences, String> {
+    let _guard = SAVE_LOCK.lock().unwrap();
     if !is_main {
         let existing = load(path);
         preferences.vault_path = existing.vault_path;
         preferences.open_files = existing.open_files;
         preferences.active_file = existing.active_file;
-        preferences.recent_files.extend(existing.recent_files);
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -145,6 +165,36 @@ mod tests {
         let preferences = load(&path);
         assert_eq!(preferences.theme, "system");
         assert_eq!(preferences.view_mode, "live");
+    }
+
+    #[test]
+    fn one_wrong_setting_does_not_reset_the_others() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("preferences.json");
+        fs::write(
+            &path,
+            r#"{
+                "theme": "dark",
+                "fontSize": "large",
+                "sidebarOpen": null,
+                "sidebarWidth": 300,
+                "recentFiles": [{"path": "/a.md", "name": "a.md", "openedAt": 1}],
+                "hotkeys": {"new": "Mod+J"},
+                "addedVaults": ["/vault"],
+                "fromANewerVersion": true
+            }"#,
+        )
+        .unwrap();
+        let loaded = load(&path);
+        // The two wrong ones have their defaults.
+        assert_eq!(loaded.font_size, 16);
+        assert!(loaded.sidebar_open);
+        // Everything else is still there.
+        assert_eq!(loaded.theme, "dark");
+        assert_eq!(loaded.sidebar_width, 300);
+        assert_eq!(loaded.recent_files.len(), 1);
+        assert_eq!(loaded.hotkeys["new"], "Mod+J");
+        assert_eq!(loaded.added_vaults, ["/vault"]);
     }
 
     #[test]
@@ -268,5 +318,27 @@ mod tests {
         assert_eq!(saved.vault_path.as_deref(), Some("/vault"));
         assert_eq!(saved.open_files, ["/vault/a.md", "/vault/b.md"]);
         assert_eq!(saved.active_file.as_deref(), Some("/vault/b.md"));
+    }
+
+    #[test]
+    fn secondary_window_can_clear_the_recent_files() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("preferences.json");
+        save(
+            &path,
+            Preferences {
+                recent_files: vec![RecentFile {
+                    path: "/a.md".into(),
+                    name: "a.md".into(),
+                    opened_at: 1.0,
+                }],
+                ..Preferences::default()
+            },
+        )
+        .unwrap();
+
+        let saved = save_for_window(&path, Preferences::default(), false).unwrap();
+        assert!(saved.recent_files.is_empty());
+        assert!(load(&path).recent_files.is_empty());
     }
 }

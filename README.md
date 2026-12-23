@@ -41,22 +41,23 @@ Pero only reads your folders. The single thing it writes is the file you save. R
 
 ## Shortcuts
 
-| Action                       | Mac                 |
-| :--------------------------- | :------------------ |
-| Quick switcher               | `⌘O`                |
-| Command palette              | `⌘P`                |
-| Search in all notes          | `⇧⌘F`               |
-| New note / new tab           | `⌘N` / `⌘T`         |
-| Name a new note              | `F2`                |
-| Open file / open folder      | `⇧⌘O` / `⌥⇧⌘O`      |
-| Save / save as               | `⌘S` / `⇧⌘S`        |
-| Close tab / close window     | `⌘W` / `⇧⌘W`        |
-| Next / previous tab          | `⌃Tab` / `⌃⇧Tab`    |
-| Back / forward               | `⌥⌘←` / `⌥⌘→`       |
-| Toggle reading view          | `⌘E`                |
-| Source, Live, Split, Preview | `⌘1` … `⌘4`         |
-| Sidebar / outline            | `⌥⌘S` / `⌥⌘O`       |
-| Bold, italic, link, checkbox | `⌘B` `⌘I` `⌘K` `⌘L` |
+| Action                        | Mac                 |
+| :---------------------------- | :------------------ |
+| Quick switcher                | `⌘O`                |
+| Command palette               | `⌘P`                |
+| Search in all notes           | `⇧⌘F`               |
+| New note / new tab            | `⌘N` / `⌘T`         |
+| Name a new note               | `F2`                |
+| Open file / open folder       | `⇧⌘O` / `⌥⇧⌘O`      |
+| Save / save as                | `⌘S` / `⇧⌘S`        |
+| Close tab / reopen closed tab | `⌘W` / `⇧⌘T`        |
+| Close window                  | `⇧⌘W`               |
+| Next / previous tab           | `⌃Tab` / `⌃⇧Tab`    |
+| Back / forward                | `⌥⌘←` / `⌥⌘→`       |
+| Toggle reading view           | `⌘E`                |
+| Source, Live, Split, Preview  | `⌘1` … `⌘4`         |
+| Sidebar / outline             | `⌥⌘S` / `⌥⌘O`       |
+| Bold, italic, link, checkbox  | `⌘B` `⌘I` `⌘K` `⌘L` |
 
 The full list is in Settings → Hotkeys, where almost all of them can be changed: press a hotkey, then the new keys. On Windows and Linux, use Ctrl instead of ⌘. The menu bar contains the most common commands too. On Linux, Pero has no menu bar: every command is in the command palette (Ctrl+P), and the most common ones are in the menu with the three dots.
 
@@ -118,7 +119,7 @@ npm run tauri build
 
 On a Mac this makes two things in `src-tauri/target/release/bundle/`:
 
-- `dmg/Pero_0.1.0_aarch64.dmg` — the installer. Open it and drag Pero into Applications.
+- `dmg/Pero_<version>_aarch64.dmg` — the installer. Open it and drag Pero into Applications.
 - `macos/Pero.app` — the app itself.
 
 The app gets a simple local signature (`"signingIdentity": "-"` in `tauri.conf.json`). That is fine on the Mac that built it. On another Mac, macOS will warn that it does not know the developer.
@@ -161,6 +162,8 @@ The `.dmg` is not notarized, because that needs a paid Apple Developer account. 
 1. Open the `.dmg`, drag Pero into Applications, and try to open it.
 2. Go to System Settings → Privacy & Security, scroll down, and press _Open Anyway_.
 
+For public distribution, verify the bundle identifier (`com.simonpollak.pero` in `tauri.conf.json` — changing it changes preference storage and signing identity) and configure Developer ID signing, hardened runtime, and Apple notarization using environment variables or CI secrets.
+
 The app itself does not require an Obsidian installation and never changes a vault's folder structure.
 
 ## Project map
@@ -168,24 +171,26 @@ The app itself does not require an Obsidian installation and never changes a vau
 Rust (`src-tauri/src/`) does everything that touches the disk:
 
 - `document.rs` — validated reads, conflict detection, atomic writes.
-- `vault.rs` — lists and searches a folder, and finds Obsidian vaults. Read-only.
-- `opened.rs` — files that Finder or a drop hands to the app.
-- `preferences.rs` and `recovery.rs` — settings, the last session, and recovery drafts.
+- `vault.rs`, `search.rs` — lists a folder, finds Obsidian vaults, and searches notes and `#tags`. Read-only.
+- `opened.rs` — files and tabs handed to a window from Finder, drops, CLI, or another window.
+- `preferences.rs` and `recovery.rs` — settings, the last session, and per-window recovery drafts.
 - `glass.rs` — asks the system for the frosted glass behind the sidebar.
-- `menu.rs` — the native menu bar of macOS. `lib.rs` connects all of this to the window, and removes the system title bar on Linux and Windows.
+- `menu.rs` — the native menu bar of macOS.
+- `windows.rs` and `lib.rs` — window creation, multi-window routing, and Tauri command wiring.
 
 TypeScript (`src/`) draws the window:
 
 - `App.tsx` — connects the parts below and defines the commands.
-- `hooks/useDocuments.ts` — every open note: opening, saving, closing, and outside changes. Read this first to see how text is kept safe.
-- `hooks/useVault.ts`, `hooks/useRecovery.ts` — the open folder and the recovery drafts.
+- `hooks/useDocuments.ts` — every open note: opening, saving, closing, reopening, and outside changes. Read this first to see how text is kept safe.
+- `hooks/usePreferences.ts`, `hooks/useVault.ts`, `hooks/useRecovery.ts` — settings and theme sync, the open folder, and recovery drafts.
+- `components/AppSidebar.tsx`, `components/ViewHeader.tsx`, `components/AppBanners.tsx`, `components/StatusBar.tsx` — the chrome around the note.
 - `components/WindowBar.tsx`, `components/WindowButtons.tsx` — the combined menu and title bar on Windows, and minimize, maximize, and close on Linux and Windows.
 - `components/MarkdownEditor.tsx` — the editor, made with CodeMirror.
 - `components/livePreview.ts` — Live mode. It has two parts: `liveBlocks.ts` draws tables, pictures, and other blocks in the whole note, and `liveInline.ts` formats the text on the screen. `liveWidgets.ts` contains what they draw.
 - `lib/languages.ts` — picks the syntax highlighting for a file. Each language is loaded only when it is needed.
 - `components/MarkdownPreview.tsx`, `lib/markdown.ts` — safe rendered Markdown.
-- `components/tableEditor.ts`, `lib/table.ts` — editing tables, and the plain functions behind it.
-- `lib/shortcuts.ts` — the standard hotkeys. The menu bar gets them from here.
+- `components/tableState.ts`, `components/tableEditor.ts`, `components/tableCommands.ts`, `lib/table.ts` — editing tables in place, and the plain functions behind it.
+- `lib/shortcuts.ts`, `lib/appMenus.ts` — the standard hotkeys and menu builders.
 - `lib/platform.ts` — the narrow bridge between TypeScript and Rust.
 - `lib/` — small functions without any interface, each easy to read and test alone.
 - `styles/theme.css` — all colors. The other style files only use them by name.

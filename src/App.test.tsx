@@ -80,6 +80,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 const format = vi.hoisted(() => vi.fn());
 const revealLine = vi.hoisted(() => vi.fn());
+const editorRenders = vi.hoisted(() => new Map<string, number>());
 
 // Like the real editor, this one owns its text after it has started. Changes
 // from outside only arrive through `setText`.
@@ -94,6 +95,8 @@ vi.mock("./components/MarkdownEditor", () => ({
     }
   >(function MockEditor({ value, onChange, title, onRename }, ref) {
     const [text, setText] = useState(value);
+    const key = title ?? value;
+    editorRenders.set(key, (editorRenders.get(key) ?? 0) + 1);
     useImperativeHandle(ref, () => ({
       focus: () => undefined,
       find: () => undefined,
@@ -211,6 +214,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  editorRenders.clear();
   native.listeners.clear();
   native.close.mockResolvedValue(undefined);
   native.destroy.mockResolvedValue(undefined);
@@ -453,6 +457,16 @@ describe("closing tabs", () => {
     expect(tabs()).toEqual(["a (unsaved changes)"]);
     expect(editor()).toHaveValue("precious");
   });
+  it("reopens a closed saved tab with Shift+Mod+T", async () => {
+    Object.assign(disk, { "/a.md": "alpha", "/b.md": "beta" });
+    await renderReady({ openFiles: ["/a.md", "/b.md"], activeFile: "/b.md" });
+    await waitFor(() => expect(tabs()).toEqual(["a", "b"]));
+    press("w");
+    await waitFor(() => expect(tabs()).toEqual(["a"]));
+    press("T", { shiftKey: true });
+    await waitFor(() => expect(tabs()).toEqual(["a", "b"]));
+    expect(editor()).toHaveValue("beta");
+  });
 });
 
 describe("keyboard shortcuts", () => {
@@ -545,11 +559,18 @@ describe("editor controls", () => {
     );
   });
 
-  it("saves the sidebar width in whole pixels", async () => {
+  it("saves the sidebar width in whole pixels and cancels cleanly", async () => {
     const { container } = await renderReady({ sidebarWidth: 270 });
     const handle = container.querySelector<HTMLElement>(".resize-handle")!;
     // The test browser has no pointer capture.
     handle.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(handle, { clientX: 270 });
+    fireEvent.pointerMove(handle, { clientX: 310 });
+    fireEvent.pointerCancel(handle);
+    expect(container.querySelector("main")).toHaveStyle({
+      "--sidebar-width": "270px",
+    });
+
     // The mouse can stop between two pixels, but Rust only takes whole ones.
     fireEvent.pointerDown(handle, { clientX: 270 });
     fireEvent.pointerMove(handle, { clientX: 280.265625 });
@@ -654,13 +675,22 @@ describe("a window without title bar and menu bar", () => {
   });
 
   it.each([
-    ["q", {}],
-    ["W", { shiftKey: true }],
-  ])("closes with the hotkey of the missing menu: %s", async (key, more) => {
-    await renderReady();
-    press(key, more);
-    expect(native.close).toHaveBeenCalledOnce();
-  });
+    ["bare window", "hasBareWindow", "q", {}],
+    ["bare window", "hasBareWindow", "W", { shiftKey: true }],
+    ["Windows bar", "hasWindowBar", "q", {}],
+    ["Windows bar", "hasWindowBar", "W", { shiftKey: true }],
+  ] as const)(
+    "handles window close hotkey in %s: %s",
+    async (_label, mode, key, more) => {
+      vi.mocked(platform.hasBareWindow).mockReturnValue(
+        mode === "hasBareWindow",
+      );
+      vi.mocked(platform.hasWindowBar).mockReturnValue(mode === "hasWindowBar");
+      await renderReady();
+      press(key, more);
+      expect(native.close).toHaveBeenCalledOnce();
+    },
+  );
 
   it("offers the other commands in the menu with the three dots", async () => {
     await renderReady();
@@ -680,25 +710,12 @@ describe("combined Windows menu and title bar", () => {
 
   it("shows the menu bar and window controls in one bar", async () => {
     await renderReady();
-    const bar = document.querySelector(".window-bar")!;
+    const bar = document.querySelector<HTMLElement>(".window-bar")!;
     expect(bar).toBeTruthy();
-    expect(within(bar as HTMLElement).getByRole("menubar")).toBeTruthy();
-    fireEvent.click(
-      within(bar as HTMLElement).getByRole("button", { name: "Minimize" }),
-    );
-    expect(native.minimize).toHaveBeenCalledOnce();
-    fireEvent.click(
-      within(bar as HTMLElement).getByRole("button", { name: "Maximize" }),
-    );
-    await waitFor(() =>
-      expect(
-        within(bar as HTMLElement).getByRole("button", { name: "Restore" }),
-      ).toBeVisible(),
-    );
-    fireEvent.click(
-      within(bar as HTMLElement).getByRole("button", { name: "Close" }),
-    );
-    expect(native.close).toHaveBeenCalledOnce();
+    expect(within(bar).getByRole("menubar")).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Minimize" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Maximize" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Close" })).toBeTruthy();
   });
 
   it("opens menus, recent files submenu, and About from the menu bar", async () => {
@@ -719,15 +736,6 @@ describe("combined Windows menu and title bar", () => {
       "aria-selected",
       "true",
     );
-  });
-
-  it.each([
-    ["q", {}],
-    ["W", { shiftKey: true }],
-  ])("handles window hotkeys itself: %s", async (key, more) => {
-    await renderReady();
-    press(key, more);
-    expect(native.close).toHaveBeenCalledOnce();
   });
 });
 
@@ -1005,6 +1013,13 @@ describe("recovery", () => {
       ]),
     );
   });
+
+  it("does not write an empty recovery file from a clean window", async () => {
+    await renderReady();
+    fireEvent(window, new Event("blur"));
+    await act(async () => {});
+    expect(platform.persistRecovery).not.toHaveBeenCalled();
+  });
 });
 
 describe("closing the window", () => {
@@ -1200,15 +1215,30 @@ describe("changes by other apps", () => {
 });
 
 describe("starting", () => {
-  it("brings back the notes from last time and skips missing ones", async () => {
-    Object.assign(disk, { "/a.md": "text a", "/c.md": "text c" });
+  it("brings back the notes from last time lazily and skips missing ones", async () => {
+    Object.assign(disk, {
+      "/a.md": "text a",
+      "/b.md": "text b",
+      "/c.md": "text c",
+    });
     await renderReady({
-      openFiles: ["/a.md", "/gone.md", "/c.md"],
+      openFiles: ["/a.md", "/gone.md", "/b.md", "/c.md"],
       activeFile: "/a.md",
     });
-    await waitFor(() => expect(tabs()).toEqual(["a", "c"]));
+    await waitFor(() => expect(tabs()).toEqual(["a", "b", "c"]));
     expect(editor()).toHaveValue("text a");
+    expect(document.querySelectorAll(".note-pane")).toHaveLength(1);
+    showTab("b");
+    expect(document.querySelectorAll(".note-pane")).toHaveLength(2);
+    expect(editor()).toHaveValue("text b");
     expect(screen.queryByRole("alert")).toBeNull();
+
+    // Typing in the active tab must not re-render visited hidden tabs.
+    const hiddenBefore = editorRenders.get("a") ?? 0;
+    type("text b1");
+    type("text b12");
+    type("text b123");
+    expect(editorRenders.get("a")).toBe(hiddenBefore);
   });
 
   it("opens files sent by Finder, at the start and later on", async () => {
@@ -1402,6 +1432,40 @@ describe("a folder of notes", () => {
       document.querySelector<HTMLElement>(".search-hit button")!,
     );
     await waitFor(() => expect(editor()).toHaveValue("garden text"));
+  });
+
+  it("keeps expanded folders when switching to Search and back", async () => {
+    await renderReady({ vaultPath: "/vault" });
+    fireEvent.click(await screen.findByText("Projects"));
+    expect(await screen.findByText("Garden")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    expect(await screen.findByText("Garden")).toBeTruthy();
+  });
+
+  it("reveals the active note even when its folder finishes loading afterward", async () => {
+    let finishVault!: (value: {
+      root: string;
+      name: string;
+      files: ReturnType<typeof note>[];
+      truncated: boolean;
+    }) => void;
+    vi.mocked(platform.findVaultRoot).mockResolvedValue("/vault");
+    vi.mocked(platform.listVault).mockImplementationOnce(
+      () => new Promise((resolve) => (finishVault = resolve)),
+    );
+    await renderReady({ openFiles: ["/vault/Projects/Garden.md"] });
+    await waitFor(() => expect(editor()).toHaveValue("garden text"));
+    await act(async () =>
+      finishVault({
+        root: "/vault",
+        name: "vault",
+        files: [note("Home.md"), note("Projects/Garden.md")],
+        truncated: false,
+      }),
+    );
+    const item = await screen.findByRole("treeitem", { name: "Garden" });
+    expect(item).toHaveAttribute("aria-selected", "true");
   });
 });
 

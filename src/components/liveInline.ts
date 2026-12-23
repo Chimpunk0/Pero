@@ -10,12 +10,13 @@ import {
 } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { noteContext } from "../lib/noteContext";
+import { noteAddress } from "../lib/noteLinks";
 import { readObsidianInline } from "../lib/obsidian";
 import { fencesOf, isCallout, isMathBlock, tableStart } from "./liveBlocks";
 import { selectionTouches } from "./liveState";
 import { Bullet, RenderedInline, TaskCheckbox } from "./liveWidgets";
 import { propertiesEnd } from "./noteExtensions";
-import { isTableText } from "./tableEditor";
+import { isTableText } from "./tableState";
 
 // Everything inside of lines. It never changes how many lines there are, so
 // CodeMirror allows to do this only for the part of the note on the screen.
@@ -28,17 +29,6 @@ const INLINE_CLASSES: Record<string, string> = {
   InlineCode: "cm-live-code",
 };
 const INLINE_MARKS = ["EmphasisMark", "StrikethroughMark", "CodeMark"];
-
-/** Same rule as Reading view: Markdown links start beside the note. */
-function noteAddress(href: string): string {
-  let address = href;
-  try {
-    address = decodeURIComponent(href);
-  } catch {
-    // Keep addresses that only look encoded, such as "100%.md".
-  }
-  return /^[./#]/.test(address) ? address : `./${address}`;
-}
 
 function drawVisible(view: EditorView) {
   const { state, viewport } = view;

@@ -1,10 +1,19 @@
 import { EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownEditor } from "./MarkdownEditor";
 
-afterEach(cleanup);
+// CodeMirror gives its first parse a 20 ms Date budget, which can flake on a
+// busy machine. Freezing only Date keeps real timers working while finishing
+// the initial parse deterministically.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 // Every kind of formatting Live mode knows, including unusual places for it.
 // Two short notes, because CodeMirror only draws what fits on the screen.

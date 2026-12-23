@@ -1,13 +1,19 @@
 import { createRef } from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { DISCONNECTED } from "../lib/noteContext";
 import type { LineSeparator } from "../types";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./MarkdownEditor";
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 describe("MarkdownEditor live preview", () => {
   it("formats Markdown and exposes inactive task markers as checkboxes", async () => {
@@ -33,54 +39,6 @@ describe("MarkdownEditor live preview", () => {
     expect(onChange).toHaveBeenLastCalledWith(
       "# Heading\n\n1. [x] ordered task\n\n**strong**",
     );
-  });
-
-  it("updates its accessible label when Live mode changes", async () => {
-    const ref = createRef<MarkdownEditorHandle>();
-    const { rerender, getByLabelText } = render(
-      <MarkdownEditor
-        ref={ref}
-        value="text"
-        isDark={false}
-        livePreview={false}
-        onChange={() => undefined}
-      />,
-    );
-    expect(getByLabelText("Markdown source editor")).toBeTruthy();
-
-    rerender(
-      <MarkdownEditor
-        ref={ref}
-        value="text"
-        isDark={false}
-        livePreview
-        onChange={() => undefined}
-      />,
-    );
-    await waitFor(() =>
-      expect(getByLabelText("Markdown live preview editor")).toBeTruthy(),
-    );
-  });
-
-  it("preserves CRLF line endings when editing", async () => {
-    const onChange = vi.fn();
-    const { getByLabelText } = render(
-      <MarkdownEditor
-        value={"first\r\nsecond"}
-        lineSeparator={"\r\n"}
-        isDark={false}
-        livePreview={false}
-        onChange={onChange}
-      />,
-    );
-
-    const editor = getByLabelText("Markdown source editor");
-    const view = EditorView.findFromDOM(editor as HTMLElement);
-    view?.dispatch({
-      changes: { from: view.state.doc.length, insert: "\r\nthird" },
-    });
-
-    expect(onChange).toHaveBeenLastCalledWith("first\r\nsecond\r\nthird");
   });
 });
 
@@ -250,7 +208,9 @@ describe("Obsidian-style editing transitions", () => {
 
   it("switches Live and Source without changing text or losing undo history", () => {
     const source = "plain **bold**";
-    const { container, view, rerender, onChange } = liveEditor(source);
+    const { container, view, rerender, onChange, getByLabelText } =
+      liveEditor(source);
+    expect(getByLabelText("Markdown live preview editor")).toBeTruthy();
     expect(container.querySelector(".cm-gutters")).toBeNull();
     view.dispatch({ changes: { from: source.length, insert: "!" } });
     rerender(
@@ -261,6 +221,7 @@ describe("Obsidian-style editing transitions", () => {
         onChange={onChange}
       />,
     );
+    expect(getByLabelText("Markdown source editor")).toBeTruthy();
     expect(container.querySelector(".cm-lineNumbers")).toBeTruthy();
     expect(container.querySelector(".cm-content")!.textContent).toBe(
       source + "!",
@@ -498,7 +459,7 @@ describe("links in Live mode", () => {
     linkExists: (link: string) => link !== "Missing",
   });
   const source =
-    "outside\n\n[[Ideas]] [[Missing]] #topic [web](https://example.com)";
+    "outside\n\n[[Ideas]] [[Missing]] [part](#Later) #topic [web](https://example.com)";
 
   it("follows links with a click and shows missing notes", () => {
     const spies = context();
@@ -511,12 +472,17 @@ describe("links in Live mode", () => {
         onChange={() => undefined}
       />,
     );
-    const [ideas, missing] = container.querySelectorAll("[data-link]");
+    const [ideas, missing, fragment] =
+      container.querySelectorAll("[data-link]");
     expect(missing).toHaveClass("is-unresolved");
     expect(ideas).not.toHaveClass("is-unresolved");
+    expect(fragment).not.toHaveClass("is-unresolved");
     fireEvent.mouseDown(ideas);
     fireEvent.click(ideas);
     expect(spies.openLink).toHaveBeenCalledWith("Ideas", false);
+    fireEvent.mouseDown(fragment);
+    fireEvent.click(fragment);
+    expect(spies.openLink).toHaveBeenCalledWith("#Later", false);
     const tag = container.querySelector("[data-tag]")!;
     // Tags look like ordinary text, so a plain click only moves the cursor.
     fireEvent.click(tag);

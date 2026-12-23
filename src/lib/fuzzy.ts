@@ -1,4 +1,4 @@
-export interface FuzzyMatch {
+interface FuzzyMatch {
   score: number;
   /** Positions of the matched letters, used to highlight them. */
   positions: number[];

@@ -1,11 +1,4 @@
-import {
-  forwardRef,
-  lazy,
-  Suspense,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-} from "react";
+import { forwardRef, memo, useImperativeHandle, useMemo, useRef } from "react";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import type { NoteContext } from "../lib/noteContext";
 import { readOutline } from "../lib/outline";
@@ -18,13 +11,7 @@ import {
   type EditorAction,
   type MarkdownEditorHandle,
 } from "./MarkdownEditor";
-import type { MarkdownPreviewHandle } from "./MarkdownPreview";
-
-const MarkdownPreview = lazy(() =>
-  import("./MarkdownPreview").then((module) => ({
-    default: module.MarkdownPreview,
-  })),
-);
+import { MarkdownPreview, type MarkdownPreviewHandle } from "./MarkdownPreview";
 
 export interface NotePaneHandle {
   focus: () => void;
@@ -55,8 +42,8 @@ interface NotePaneProps {
  * One open note or text file. Hidden tabs stay alive, so coming back finds the same scroll
  * position, cursor and undo history.
  */
-export const NotePane = forwardRef<NotePaneHandle, NotePaneProps>(
-  function NotePane(
+export const NotePane = memo(
+  forwardRef<NotePaneHandle, NotePaneProps>(function NotePane(
     {
       tab,
       active,
@@ -136,20 +123,14 @@ export const NotePane = forwardRef<NotePaneHandle, NotePaneProps>(
           />
         </section>
         {showsPreview && (
-          <Suspense
-            fallback={
-              <section className="preview-pane" aria-label="Markdown preview" />
-            }
-          >
-            <MarkdownPreview
-              ref={previewRef}
-              content={settledContent}
-              title={title}
-              context={context}
-            />
-          </Suspense>
+          <MarkdownPreview
+            ref={previewRef}
+            content={settledContent}
+            title={title}
+            context={context}
+          />
         )}
       </div>
     );
-  },
+  }),
 );

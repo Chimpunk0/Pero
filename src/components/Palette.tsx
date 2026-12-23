@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { fuzzyMatch } from "../lib/fuzzy";
+import { isMac } from "../lib/shortcuts";
 
 export interface PaletteItem {
   id: string;
@@ -162,7 +163,7 @@ export function Palette({
           {canCreate && (
             <>
               <span>
-                <b>⌘↵</b> to open in new tab
+                <b>{isMac ? "⌘↵" : "Ctrl+↵"}</b> to open in new tab
               </span>
               <span>
                 <b>⇧↵</b> to create

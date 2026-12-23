@@ -149,6 +149,7 @@ pub fn install(
             &item("open-in-obsidian", "Open in Obsidian")?,
             &separator()?,
             &item("close-tab", "Close Tab")?,
+            &item("reopen-tab", "Reopen Closed Tab")?,
             &close_window,
         ],
     )?;
@@ -204,25 +205,25 @@ pub fn install(
         .maximize()
         .build()?;
 
-    let mut menu = MenuBuilder::new(app);
-    if cfg!(target_os = "macos") {
-        let application = SubmenuBuilder::new(app, "Pero")
-            .about(None)
-            .separator()
-            .item(&item("settings", "Settings…")?)
-            .separator()
-            .services()
-            .separator()
-            .hide()
-            .hide_others()
-            .show_all()
-            .separator()
-            .item(&quit)
-            .build()?;
-        menu = menu.item(&application);
-    }
-    menu = menu.items(&[&file, &edit, &format, &view, &window]);
-    app.set_menu(menu.build()?)?;
+    // The first menu of every Mac app carries the name of the app.
+    let application = SubmenuBuilder::new(app, "Pero")
+        .about(None)
+        .separator()
+        .item(&item("settings", "Settings…")?)
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .item(&quit)
+        .build()?;
+
+    let menu = MenuBuilder::new(app)
+        .items(&[&application, &file, &edit, &format, &view, &window])
+        .build()?;
+    app.set_menu(menu)?;
     Ok(())
 }
 

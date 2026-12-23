@@ -11,6 +11,7 @@ import {
   neighbourTab,
   removeTab,
   replaceTab,
+  restoreTabs,
   updateTab,
   type TabsState,
 } from "./tabs";
@@ -83,6 +84,27 @@ describe("tabs", () => {
     expect(file("/a.md", "a\r\nb").lineSeparator).toBe("\r\n");
     const state = updateTab(open("/a.md"), 1, { content: "changed" });
     expect(isDirty(activeTab(state))).toBe(true);
+  });
+
+  it("restores saved session files in one step without pulling away from edits", () => {
+    const doc = (path: string) => ({
+      path,
+      name: path.slice(1),
+      contents: path,
+      revision: "r",
+    });
+    const restored = restoreTabs(
+      INITIAL_TABS,
+      [doc("/a.md"), doc("/b.md"), doc("/a.md")],
+      "/a.md",
+    );
+    expect(paths(restored)).toEqual(["/a.md", "/b.md"]);
+    expect(activeTab(restored).path).toBe("/a.md");
+
+    const dirty = updateTab(INITIAL_TABS, 0, { content: "draft" });
+    const withDraft = restoreTabs(dirty, [doc("/a.md")], "/a.md");
+    expect(paths(withDraft)).toEqual([null, "/a.md"]);
+    expect(activeTab(withDraft).content).toBe("draft");
   });
 });
 

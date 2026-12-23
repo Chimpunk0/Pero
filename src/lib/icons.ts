@@ -4,7 +4,7 @@
 
 type Shape = readonly [tag: string, attributes: Record<string, string>];
 
-export const ICONS = {
+const ICONS = {
   "panel-left": [
     ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
     ["path", { d: "M9 3v18" }],
@@ -12,19 +12,6 @@ export const ICONS = {
   "panel-right": [
     ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
     ["path", { d: "M15 3v18" }],
-  ],
-  files: [
-    [
-      "path",
-      { d: "M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" },
-    ],
-    [
-      "path",
-      {
-        d: "M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z",
-      },
-    ],
-    ["path", { d: "M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" }],
   ],
   folder: [
     [
@@ -296,17 +283,6 @@ export const ICONS = {
     ["circle", { cx: "16.5", cy: "16.5", r: ".5", fill: "currentColor" }],
     ["path", { d: "m13.4 13.4 2.7 2.7" }],
     ["circle", { cx: "12", cy: "12", r: "2" }],
-  ],
-  keyboard: [
-    ["path", { d: "M10 8h.01" }],
-    ["path", { d: "M12 12h.01" }],
-    ["path", { d: "M14 8h.01" }],
-    ["path", { d: "M16 12h.01" }],
-    ["path", { d: "M18 8h.01" }],
-    ["path", { d: "M6 8h.01" }],
-    ["path", { d: "M7 16h10" }],
-    ["path", { d: "M8 12h.01" }],
-    ["rect", { width: "20", height: "16", x: "2", y: "4", rx: "2" }],
   ],
   "external-link": [
     ["path", { d: "M15 3h6v6" }],

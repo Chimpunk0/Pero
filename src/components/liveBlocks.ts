@@ -6,7 +6,8 @@ import { noteContext } from "../lib/noteContext";
 import { selectionTouches } from "./liveState";
 import { RenderedBlock, type BlockKind } from "./liveWidgets";
 import { propertiesEnd } from "./noteExtensions";
-import { isTableText, TableWidget } from "./tableEditor";
+import { TableWidget } from "./tableEditor";
+import { isTableText } from "./tableState";
 
 // Blocks change the height of a note. CodeMirror needs to know them all to
 // place the scrollbar, even those far outside of the screen. So this file goes

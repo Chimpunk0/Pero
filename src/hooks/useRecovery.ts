@@ -11,7 +11,11 @@ export function useRecovery(onError: (message: string) => void) {
   const [loaded, setLoaded] = useState(false);
   /** Drafts from last time, waiting for Restore or Discard. */
   const [offered, setOffered] = useState<RecoveryDraft[]>([]);
-  const writingRef = useRef({ allowed: true, closing: false });
+  const writingRef = useRef({
+    allowed: true,
+    closing: false,
+    hasDrafts: false,
+  });
 
   useEffect(() => {
     let active = true;
@@ -36,6 +40,7 @@ export function useRecovery(onError: (message: string) => void) {
   const discardOffered = useCallback(async () => {
     try {
       await persistRecovery([]);
+      writingRef.current.hasDrafts = false;
       setOffered([]);
     } catch (cause) {
       onError(
@@ -44,10 +49,15 @@ export function useRecovery(onError: (message: string) => void) {
     }
   }, [onError]);
 
+  const acceptOffered = useCallback(() => {
+    writingRef.current.hasDrafts = true;
+    setOffered([]);
+  }, []);
+
   return {
     ready: loaded && offered.length === 0,
     offered,
-    acceptOffered: () => setOffered([]),
+    acceptOffered,
     discardOffered,
     writingRef,
   };
@@ -60,17 +70,33 @@ export function useDraftWriting(
   onError: (message: string) => void,
 ) {
   const timerRef = useRef<number | undefined>(undefined);
+  const generationRef = useRef(0);
 
   useEffect(() => {
     if (!ready || !writingRef.current.allowed) return;
+    const drafts = tabs.filter(isDirty).map(toDraft);
+    // Avoid touching disk when this window has never had unsaved drafts.
+    if (drafts.length === 0 && !writingRef.current.hasDrafts) return;
+    if (drafts.length > 0) {
+      generationRef.current += 1;
+      writingRef.current.hasDrafts = true;
+    }
     const store = () => {
       if (writingRef.current.closing) return;
       window.clearTimeout(timerRef.current);
-      void persistRecovery(tabs.filter(isDirty).map(toDraft)).catch((cause) =>
-        onError(
-          `The recovery draft could not be saved: ${getErrorMessage(cause)}`,
-        ),
-      );
+      const generation = ++generationRef.current;
+      const clearing = drafts.length === 0;
+      void persistRecovery(drafts)
+        .then(() => {
+          // Only mark clean after disk confirms it and no newer edits arrived.
+          if (clearing && generationRef.current === generation)
+            writingRef.current.hasDrafts = false;
+        })
+        .catch((cause) =>
+          onError(
+            `The recovery draft could not be saved: ${getErrorMessage(cause)}`,
+          ),
+        );
     };
     timerRef.current = window.setTimeout(store, SAVE_DELAY);
     const onVisibility = () => {
@@ -91,14 +117,21 @@ export function useDraftWriting(
       async finish() {
         window.clearTimeout(timerRef.current);
         writingRef.current.closing = true;
-        if (writingRef.current.allowed) await persistRecovery([]);
+        if (writingRef.current.allowed && writingRef.current.hasDrafts) {
+          generationRef.current += 1;
+          await persistRecovery([]);
+          writingRef.current.hasDrafts = false;
+        }
       },
       /** Undoes `finish` when closing did not work out after all. */
       resume(current: NoteTab[]) {
         writingRef.current.closing = false;
         const drafts = current.filter(isDirty).map(toDraft);
-        if (writingRef.current.allowed && drafts.length > 0)
+        if (writingRef.current.allowed && drafts.length > 0) {
+          generationRef.current += 1;
+          writingRef.current.hasDrafts = true;
           void persistRecovery(drafts).catch(() => undefined);
+        }
       },
     }),
     [writingRef],

@@ -104,7 +104,7 @@ function validFlag(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-export function normalizeRecentFiles(value: unknown): RecentFile[] {
+function normalizeRecentFiles(value: unknown): RecentFile[] {
   if (!Array.isArray(value)) return [];
 
   const unique = new Map<string, RecentFile>();

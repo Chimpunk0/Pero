@@ -20,6 +20,8 @@ import { normalizePreferences } from "./preferences";
 
 const PREFERENCES_KEY = "pero.preferences";
 let preferenceWriteQueue: Promise<void> = Promise.resolve();
+let pendingPreferences: Preferences | null = null;
+let flushingPreferences = false;
 
 export function isTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
@@ -92,9 +94,31 @@ export async function persistPreferences(
   preferences: Preferences,
 ): Promise<void> {
   if (isTauri()) {
+    // Keep only the newest waiting snapshot so rapid changes (such as dragging
+    // a slider) always land in order without queuing stale intermediate writes.
+    pendingPreferences = preferences;
+    if (flushingPreferences) return preferenceWriteQueue;
+    flushingPreferences = true;
     preferenceWriteQueue = preferenceWriteQueue
       .catch(() => undefined)
-      .then(() => invoke<void>("save_preferences", { preferences }));
+      .then(async () => {
+        let lastError: unknown;
+        try {
+          while (pendingPreferences !== null) {
+            const next = pendingPreferences;
+            pendingPreferences = null;
+            try {
+              await invoke<void>("save_preferences", { preferences: next });
+              lastError = undefined;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+        } finally {
+          flushingPreferences = false;
+        }
+        if (lastError !== undefined) throw lastError;
+      });
     return preferenceWriteQueue;
   }
 

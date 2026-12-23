@@ -25,6 +25,7 @@ export type CommandId =
   | "save"
   | "save-as"
   | "close-tab"
+  | "reopen-tab"
   | "next-tab"
   | "previous-tab"
   | "back"
@@ -63,6 +64,7 @@ export const DEFAULT_HOTKEYS: Hotkeys = {
   save: "Mod+S",
   "save-as": "Mod+Shift+S",
   "close-tab": "Mod+W",
+  "reopen-tab": "Mod+Shift+T",
   "next-tab": "Ctrl+Tab",
   "previous-tab": "Ctrl+Shift+Tab",
   back: "Mod+Alt+ArrowLeft",

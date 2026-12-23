@@ -1,7 +1,9 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -20,7 +22,7 @@ interface DragState {
   detached: boolean;
 }
 
-export function TabBar({
+export const TabBar = memo(function TabBar({
   tabs,
   activeId,
   onActivate,
@@ -111,6 +113,28 @@ export function TabBar({
     window.addEventListener("keydown", onKeyDown);
   }
 
+  function moveTabFocus(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % tabs.length
+        : event.key === "ArrowLeft"
+          ? (index - 1 + tabs.length) % tabs.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? tabs.length - 1
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    const target =
+      listRef.current?.querySelectorAll<HTMLElement>(".tab-name")[next];
+    target?.focus();
+    onActivate(tabs[next].id);
+  }
+
   return (
     <>
       <div
@@ -119,7 +143,7 @@ export function TabBar({
         aria-label="Open notes"
         ref={listRef}
       >
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const active = tab.id === activeId;
           const dirty = isDirty(tab);
           const name = withoutExtension(tab.name);
@@ -142,6 +166,8 @@ export function TabBar({
                 className="tab-name"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(event) => moveTabFocus(event, index)}
                 onClick={() => {
                   if (!suppressedClickRef.current) onActivate(tab.id);
                 }}
@@ -182,4 +208,4 @@ export function TabBar({
       )}
     </>
   );
-}
+});

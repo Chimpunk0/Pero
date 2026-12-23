@@ -6,7 +6,6 @@ import {
 } from "./frontmatter";
 import { fuzzyMatch } from "./fuzzy";
 import { findSection, readOutline } from "./outline";
-import { folderOf, joinPath, shortFolder, withoutExtension } from "./paths";
 
 describe("frontmatter", () => {
   it("only counts at the very top of a note", () => {
@@ -89,17 +88,5 @@ describe("fuzzy search", () => {
 
   it("reports the letters to highlight", () => {
     expect(fuzzyMatch("gp", "Garden plan")?.positions).toEqual([0, 7]);
-  });
-});
-
-describe("paths", () => {
-  it("handles both kinds of separators", () => {
-    expect(folderOf("/a/b/c.md")).toBe("/a/b");
-    expect(folderOf("C:\\notes\\c.md")).toBe("C:\\notes");
-    expect(joinPath("/a/b", "../c d.md")).toBe("/a/c d.md");
-    expect(joinPath("C:\\notes", "./x/y.md")).toBe("C:\\notes\\x\\y.md");
-    expect(joinPath("", "x.md")).toBe("x.md");
-    expect(shortFolder("/a/b/c/d.md")).toBe("b / c");
-    expect(withoutExtension("v1.2 notes.MD")).toBe("v1.2 notes");
   });
 });

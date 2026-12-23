@@ -43,6 +43,95 @@ function moveFocus(container: HTMLElement | null, step: 1 | -1) {
   buttons[(current + step + buttons.length) % buttons.length]?.focus();
 }
 
+function handleCommonKeys(
+  event: KeyboardEvent,
+  container: HTMLElement | null,
+  onClose: () => void,
+): boolean {
+  if (event.key === "Escape" || event.key === "Tab") {
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+    return true;
+  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key] as 1 | -1 | undefined;
+  if (step) {
+    event.preventDefault();
+    event.stopPropagation();
+    moveFocus(container, step);
+    return true;
+  }
+  return false;
+}
+
+function MenuItems({
+  items,
+  expandedIndex,
+  onOpenSubmenu,
+  onHoverLeaf,
+  onSelect,
+}: {
+  items: (MenuItem | "separator")[];
+  expandedIndex?: number;
+  onOpenSubmenu?: (
+    index: number,
+    button: HTMLButtonElement,
+    focusFirst: boolean,
+  ) => void;
+  onHoverLeaf?: () => void;
+  onSelect: (item: MenuItem) => void;
+}) {
+  return (
+    <>
+      {items.map((item, index) =>
+        item === "separator" ? (
+          <div key={index} className="menu-separator" role="separator" />
+        ) : item.items && onOpenSubmenu ? (
+          <button
+            key={index}
+            data-menu-index={index}
+            role="menuitem"
+            aria-haspopup="menu"
+            aria-expanded={expandedIndex === index}
+            disabled={item.disabled}
+            onPointerEnter={(event) => {
+              event.currentTarget.focus();
+              onOpenSubmenu(index, event.currentTarget, false);
+            }}
+            onClick={(event) => onOpenSubmenu(index, event.currentTarget, true)}
+          >
+            <span className="menu-icon">
+              {item.icon && <Icon name={item.icon} size={16} />}
+            </span>
+            <span className="menu-label">{item.label}</span>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        ) : (
+          <button
+            key={index}
+            data-menu-index={index}
+            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={item.checked}
+            disabled={item.disabled}
+            onPointerEnter={(event) => {
+              event.currentTarget.focus();
+              onHoverLeaf?.();
+            }}
+            onClick={() => onSelect(item)}
+          >
+            <span className="menu-icon">
+              {item.icon && <Icon name={item.icon} size={16} />}
+            </span>
+            <span className="menu-label">{item.label}</span>
+            {item.checked && <Icon name="check" size={16} />}
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+          </button>
+        ),
+      )}
+    </>
+  );
+}
+
 /** One pop-up menu, used for right-clicks, menu buttons, and the menu bar. */
 export function Menu({
   menu,
@@ -145,18 +234,7 @@ export function Menu({
   }
 
   function onMenuKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key] as 1 | -1 | undefined;
-    if (step) {
-      event.preventDefault();
-      moveFocus(ref.current, step);
-      return;
-    }
+    if (handleCommonKeys(event, ref.current, onClose)) return;
     if (event.key === "ArrowRight") {
       const active = document.activeElement as HTMLButtonElement | null;
       const index = Number(active?.dataset.menuIndex);
@@ -177,24 +255,12 @@ export function Menu({
   }
 
   function onSubmenuKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
+    if (handleCommonKeys(event, subRef.current, onClose)) return;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       event.stopPropagation();
       setSub(null);
       triggerRef.current?.focus();
-      return;
-    }
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key] as 1 | -1 | undefined;
-    if (step) {
-      event.preventDefault();
-      event.stopPropagation();
-      moveFocus(subRef.current, step);
     }
   }
 
@@ -213,56 +279,20 @@ export function Menu({
         onKeyDown={onMenuKeyDown}
         onContextMenu={(event) => event.preventDefault()}
       >
-        {menu.items.map((item, index) =>
-          item === "separator" ? (
-            <div key={index} className="menu-separator" role="separator" />
-          ) : item.items ? (
-            <button
-              key={index}
-              data-menu-index={index}
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={sub?.index === index}
-              disabled={item.disabled}
-              onPointerEnter={(event) => {
-                event.currentTarget.focus();
-                openSubmenu(index, event.currentTarget, false);
-              }}
-              onClick={(event) => openSubmenu(index, event.currentTarget, true)}
-            >
-              <span className="menu-icon">
-                {item.icon && <Icon name={item.icon} size={16} />}
-              </span>
-              <span className="menu-label">{item.label}</span>
-              <Icon name="chevron-right" size={14} />
-            </button>
-          ) : (
-            <button
-              key={index}
-              data-menu-index={index}
-              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-              aria-checked={item.checked}
-              disabled={item.disabled}
-              onPointerEnter={(event) => {
-                event.currentTarget.focus();
-                if (sub !== null) setSub(null);
-              }}
-              onClick={() => {
-                if (beforeRef.current instanceof HTMLElement)
-                  beforeRef.current.focus();
-                onClose();
-                item.onSelect?.();
-              }}
-            >
-              <span className="menu-icon">
-                {item.icon && <Icon name={item.icon} size={16} />}
-              </span>
-              <span className="menu-label">{item.label}</span>
-              {item.checked && <Icon name="check" size={16} />}
-              {item.shortcut && <kbd>{item.shortcut}</kbd>}
-            </button>
-          ),
-        )}
+        <MenuItems
+          items={menu.items}
+          expandedIndex={sub?.index}
+          onOpenSubmenu={openSubmenu}
+          onHoverLeaf={() => {
+            if (sub !== null) setSub(null);
+          }}
+          onSelect={(item) => {
+            if (beforeRef.current instanceof HTMLElement)
+              beforeRef.current.focus();
+            onClose();
+            item.onSelect?.();
+          }}
+        />
       </div>
 
       {subItems && activeSub && activeSub !== "separator" && (
@@ -275,30 +305,13 @@ export function Menu({
           onKeyDown={onSubmenuKeyDown}
           onContextMenu={(event) => event.preventDefault()}
         >
-          {subItems.map((item, index) =>
-            item === "separator" ? (
-              <div key={index} className="menu-separator" role="separator" />
-            ) : (
-              <button
-                key={index}
-                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={item.checked}
-                disabled={item.disabled}
-                onPointerEnter={(event) => event.currentTarget.focus()}
-                onClick={() => {
-                  onClose();
-                  item.onSelect?.();
-                }}
-              >
-                <span className="menu-icon">
-                  {item.icon && <Icon name={item.icon} size={16} />}
-                </span>
-                <span className="menu-label">{item.label}</span>
-                {item.checked && <Icon name="check" size={16} />}
-                {item.shortcut && <kbd>{item.shortcut}</kbd>}
-              </button>
-            ),
-          )}
+          <MenuItems
+            items={subItems}
+            onSelect={(item) => {
+              onClose();
+              item.onSelect?.();
+            }}
+          />
         </div>
       )}
     </>

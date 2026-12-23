@@ -3,7 +3,7 @@ import { noteContext } from "../lib/noteContext";
 import { followLink, linkAt } from "../lib/noteLinks";
 import { liveBlocks } from "./liveBlocks";
 import { liveInline } from "./liveInline";
-import { tableEditing } from "./tableEditor";
+import { tableEditing } from "./tableCommands";
 
 // Live mode shows formatted text and keeps the Markdown out of sight. It only
 // changes the view: the document, clipboard, and saved file always contain

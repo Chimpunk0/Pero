@@ -7,10 +7,10 @@ on:
 jobs:
   verify:
     strategy:
-      # A problem on one system should not hide the result of the other.
+      # A problem on one system should not hide the results of the others.
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +21,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Windows and macOS come with everything. On Linux, Tauri draws with GTK
+      # and WebKit, and the first package brings both.
+      - name: Install what Tauri needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libwayland-dev
       - run: npm ci
       - run: npm run format:check
       - run: npm run check

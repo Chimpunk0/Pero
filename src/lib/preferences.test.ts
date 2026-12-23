@@ -67,8 +67,8 @@ describe("preferences", () => {
     });
   });
 
-  it("accepts the live preview mode", () => {
-    expect(normalizePreferences({ viewMode: "live" }).viewMode).toBe("live");
+  it("accepts non-default view modes", () => {
+    expect(normalizePreferences({ viewMode: "split" }).viewMode).toBe("split");
   });
 
   it("moves reopened files to the front without duplicates", () => {

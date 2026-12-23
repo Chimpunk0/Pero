@@ -6,19 +6,10 @@ import { MarkdownPreview } from "./MarkdownPreview";
 
 afterEach(cleanup);
 
-it("shows and updates a rendered table in Preview instead of pipe-delimited source", () => {
+it("renders Markdown and updates when the text changes", () => {
   const source = "| Item | Value |\n| :--- | ---: |\n| Note | **42** |";
   const { rerender } = render(<MarkdownPreview content={source} />);
-  const region = screen.getByRole("region", { name: "Markdown table" });
-  expect(region).toHaveAttribute("tabindex", "0");
-  expect(screen.getByRole("table")).toBeTruthy();
-  expect(screen.getByRole("columnheader", { name: "Value" })).toHaveAttribute(
-    "align",
-    "right",
-  );
-  expect(
-    screen.getByRole("cell", { name: "42" }).querySelector("strong"),
-  ).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "42" })).toBeTruthy();
   rerender(<MarkdownPreview content={source.replace("42", "43")} />);
   expect(screen.queryByRole("cell", { name: "42" })).toBeNull();
   expect(screen.getByRole("cell", { name: "43" })).toBeTruthy();

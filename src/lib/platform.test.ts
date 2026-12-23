@@ -3,11 +3,13 @@ import { save } from "@tauri-apps/plugin-dialog";
 import {
   chooseSavePath,
   loadRecovery,
+  persistPreferences,
   persistRecovery,
   glassAtStart,
   paintGlass,
   setGlass,
 } from "./platform";
+import { DEFAULT_PREFERENCES } from "./preferences";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 
@@ -152,5 +154,29 @@ describe("frosted glass", () => {
       expect(isPainted()).toBe(on);
       expect(invoke.mock.lastCall?.slice(0, 2)).toEqual(["show_glass", { on }]);
     }
+  });
+});
+
+describe("preference writes", () => {
+  it("coalesces rapid saves so only the newest waiting snapshot is written", async () => {
+    let finishFirst!: () => void;
+    const savedSizes: number[] = [];
+    const invoke = vi.fn(
+      (_cmd: string, args: { preferences: typeof DEFAULT_PREFERENCES }) => {
+        savedSizes.push(args.preferences.fontSize);
+        if (savedSizes.length === 1)
+          return new Promise<void>((resolve) => (finishFirst = resolve));
+        return Promise.resolve();
+      },
+    );
+    Object.assign(window, { __TAURI_INTERNALS__: { invoke } });
+
+    const first = persistPreferences({ ...DEFAULT_PREFERENCES, fontSize: 17 });
+    await vi.waitFor(() => expect(savedSizes).toEqual([17]));
+    const middle = persistPreferences({ ...DEFAULT_PREFERENCES, fontSize: 18 });
+    const latest = persistPreferences({ ...DEFAULT_PREFERENCES, fontSize: 20 });
+    finishFirst();
+    await Promise.all([first, middle, latest]);
+    expect(savedSizes).toEqual([17, 20]);
   });
 });

@@ -140,6 +140,49 @@ export function addTab(state: TabsState, tab: NewTab): TabsState {
   };
 }
 
+/**
+ * Adds saved session files in a single update without activating every tab,
+ * so hidden tabs stay unmounted until the user opens them.
+ */
+export function restoreTabs(
+  state: TabsState,
+  files: TextDocument[],
+  activePath: string | null,
+): TabsState {
+  const seen = new Set(
+    state.tabs.flatMap((tab) => (tab.path ? [tab.path] : [])),
+  );
+  const incoming = files.filter((file) => {
+    if (seen.has(file.path)) return false;
+    seen.add(file.path);
+    return true;
+  });
+  if (incoming.length === 0) return state;
+
+  const current = activeTab(state);
+  let nextId = state.nextId;
+  const added = incoming.map((file) => ({
+    ...BLANK,
+    ...fromDisk(file),
+    id: nextId++,
+  }));
+  const position = state.tabs.indexOf(current);
+  const tabs = isPristine(current)
+    ? state.tabs.flatMap((tab) => (tab.id === current.id ? added : [tab]))
+    : [
+        ...state.tabs.slice(0, position + 1),
+        ...added,
+        ...state.tabs.slice(position + 1),
+      ];
+  const wanted =
+    activePath !== null
+      ? tabs.find((tab) => tab.path === activePath)?.id
+      : undefined;
+  const keepCurrent = isDirty(current) || current.named;
+  const activeId = keepCurrent ? state.activeId : (wanted ?? added.at(-1)!.id);
+  return { tabs, activeId, nextId };
+}
+
 /** Shows another note in an existing tab, with a new id and undo history. */
 export function replaceTab(
   state: TabsState,

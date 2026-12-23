@@ -3,8 +3,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
   type KeyboardEvent,
   type MouseEvent,
+  type SetStateAction,
 } from "react";
 import {
   buildTree,
@@ -18,6 +20,8 @@ import { Icon } from "./Icon";
 interface FileExplorerProps {
   vault: Vault;
   activePath: string | null;
+  expanded: ReadonlySet<string>;
+  onExpandedChange: Dispatch<SetStateAction<ReadonlySet<string>>>;
   onOpen: (path: string, newTab: boolean) => void;
   onNewNote: () => void;
   onRefresh: () => void;
@@ -27,17 +31,22 @@ interface FileExplorerProps {
 export function FileExplorer({
   vault,
   activePath,
+  expanded,
+  onExpandedChange,
   onOpen,
   onNewNote,
   onRefresh,
   onRowMenu,
 }: FileExplorerProps) {
   const treeRef = useRef<HTMLDivElement>(null);
+  const scrollTargetRef = useRef<string | null>(null);
   const tree = useMemo(() => buildTree(vault.files), [vault]);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const keyByPath = useMemo(
+    () => new Map(vault.files.map((file) => [file.path, file.relative])),
+    [vault],
+  );
   const rows = useMemo(() => visibleRows(tree, expanded), [tree, expanded]);
-  const activeKey =
-    vault.files.find((file) => file.path === activePath)?.relative ?? null;
+  const activeKey = activePath ? (keyByPath.get(activePath) ?? null) : null;
   // Only one row takes part in Tab order. Arrow keys move between rows.
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const tabStop =
@@ -47,18 +56,28 @@ export function FileExplorer({
 
   useEffect(() => {
     if (!activeKey) return;
-    setExpanded((current) => new Set([...current, ...foldersAbove(activeKey)]));
+    scrollTargetRef.current = activeKey;
+    onExpandedChange((current) => {
+      const above = foldersAbove(activeKey);
+      if (above.every((folder) => current.has(folder))) return current;
+      return new Set([...current, ...above]);
+    });
     setFocusKey(activeKey);
-  }, [activeKey]);
+  }, [activeKey, onExpandedChange]);
 
+  // Only scroll to the active note when it changed, never when the user
+  // manually expands or collapses another folder.
   useEffect(() => {
-    treeRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView?.({ block: "nearest" });
+    if (!scrollTargetRef.current || scrollTargetRef.current !== activeKey)
+      return;
+    const selected = treeRef.current?.querySelector('[aria-selected="true"]');
+    if (!selected) return;
+    selected.scrollIntoView?.({ block: "nearest" });
+    scrollTargetRef.current = null;
   }, [activeKey, rows]);
 
   function toggle(key: string, open = !expanded.has(key)) {
-    setExpanded((current) => {
+    onExpandedChange((current) => {
       const next = new Set(current);
       if (open) next.add(key);
       else next.delete(key);
@@ -121,7 +140,7 @@ export function FileExplorer({
         <button
           className="icon-button"
           title="Collapse all folders"
-          onClick={() => setExpanded(new Set())}
+          onClick={() => onExpandedChange(new Set())}
         >
           <Icon name="chevrons-down-up" />
           <span className="sr-only">Collapse all folders</span>

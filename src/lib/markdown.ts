@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import katex from "katex";
 import { createIcon, type IconName } from "./icons";
+import { decodeAddress, noteAddress } from "./noteLinks";
 import {
   escapeHtml,
   findTag,
@@ -113,7 +114,7 @@ marked.setOptions({
   breaks: false,
 });
 
-export interface RenderOptions {
+interface RenderOptions {
   /** Show the YAML block at the top of a note as a list of properties. */
   properties?: boolean;
   linkExists?: (link: string) => boolean;
@@ -264,19 +265,6 @@ function prepareCheckboxes(content: DocumentFragment) {
   }
 }
 
-/** Decodes "My%20note.md" but keeps text that is not valid encoding. */
-function decoded(address: string): string {
-  try {
-    return decodeURIComponent(address);
-  } catch {
-    return address;
-  }
-}
-
-/** Markdown links are relative to the note, unlike most wikilinks. */
-const besideNote = (address: string) =>
-  /^[./]/.test(address) ? address : `./${address}`;
-
 function prepareLinks(content: DocumentFragment, options: RenderOptions) {
   for (const link of content.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     const href = link.getAttribute("href") ?? "";
@@ -286,11 +274,11 @@ function prepareLinks(content: DocumentFragment, options: RenderOptions) {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
     } else if (href.startsWith("#")) {
-      link.setAttribute("href", decoded(href));
+      link.setAttribute("href", decodeAddress(href));
     } else {
       link.removeAttribute("href");
       link.classList.add("internal-link");
-      link.dataset.link = besideNote(decoded(href));
+      link.dataset.link = noteAddress(href);
     }
   }
   for (const link of content.querySelectorAll<HTMLElement>("a[data-link]")) {
@@ -316,7 +304,7 @@ function prepareImages(content: DocumentFragment, options: RenderOptions) {
           image.replaceWith(missingImage(image.alt || src));
           continue;
         }
-        image.dataset.image = besideNote(decoded(src));
+        image.dataset.image = noteAddress(src);
       }
     }
     // Obsidian writes a size after the description: ![Photo|300](photo.png)

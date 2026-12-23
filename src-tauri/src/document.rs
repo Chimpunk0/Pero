@@ -22,7 +22,11 @@ pub struct TextDocument {
 pub fn is_markdown(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
-        .is_some_and(|value| MARKDOWN_EXTENSIONS.contains(&value.to_lowercase().as_str()))
+        .is_some_and(|value| {
+            MARKDOWN_EXTENSIONS
+                .iter()
+                .any(|known| value.eq_ignore_ascii_case(known))
+        })
 }
 
 /// Some Windows programs start text files with this invisible mark.
@@ -35,11 +39,18 @@ fn starts_with_mark(path: &Path) -> bool {
         .is_ok_and(|_| start == BYTE_ORDER_MARK)
 }
 
+/// A fingerprint of the contents. It changes as soon as a single byte does.
 fn revision_for_bytes(contents: &[u8]) -> String {
-    Sha256::digest(contents)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    // `write!` needs this to add to a `String`. It is imported only here,
+    // because the rest of this file uses the `Write` for files.
+    use std::fmt::Write;
+
+    // 32 bytes, each written as two characters.
+    let mut revision = String::with_capacity(64);
+    for byte in Sha256::digest(contents) {
+        write!(revision, "{byte:02x}").expect("adding to a String cannot fail");
+    }
+    revision
 }
 
 fn document_from_path(
@@ -277,6 +288,22 @@ mod tests {
         let saved = write(path.to_str().unwrap(), "second", Some(&opened.revision)).unwrap();
         assert_eq!(saved.contents, "second");
         assert_eq!(fs::read_to_string(path).unwrap(), "second");
+    }
+
+    #[test]
+    fn a_revision_is_the_sha_256_of_the_contents() {
+        assert_eq!(
+            revision_for_bytes(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn markdown_extensions_ignore_upper_and_lower_case() {
+        assert!(is_markdown(Path::new("README.MD")));
+        assert!(is_markdown(Path::new("note.Markdown")));
+        assert!(!is_markdown(Path::new("note.txt")));
+        assert!(!is_markdown(Path::new("md")));
     }
 
     #[test]

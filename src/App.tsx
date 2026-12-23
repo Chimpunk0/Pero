@@ -6,42 +6,49 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FileExplorer } from "./components/FileExplorer";
+import { AppBanners } from "./components/AppBanners";
+import { AppSidebar } from "./components/AppSidebar";
 import { Icon } from "./components/Icon";
-import {
-  Menu,
-  menuBelow,
-  type MenuItem,
-  type OpenMenu,
-} from "./components/Menu";
+import { Menu, type OpenMenu } from "./components/Menu";
 import { NotePane, type NotePaneHandle } from "./components/NotePane";
-import { Outline } from "./components/Outline";
+import { OutlinePane } from "./components/Outline";
 import { Palette, type PaletteItem } from "./components/Palette";
-import { SearchPane } from "./components/SearchPane";
 import {
   SettingsDialog,
   type SettingsSection,
 } from "./components/SettingsDialog";
-import { StartPane } from "./components/StartPane";
+import { StatusBar } from "./components/StatusBar";
 import { TabBar } from "./components/TabBar";
 import { UnsavedDialog } from "./components/UnsavedDialog";
-import { WindowBar, type TopMenu } from "./components/WindowBar";
+import { ViewHeader } from "./components/ViewHeader";
+import { WindowBar } from "./components/WindowBar";
 import { WindowButtons } from "./components/WindowButtons";
-import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useDocuments } from "./hooks/useDocuments";
+import { usePreferences } from "./hooks/usePreferences";
 import { useDraftWriting, useRecovery } from "./hooks/useRecovery";
 import { useVault } from "./hooks/useVault";
+import {
+  buildModeMenu,
+  buildNoteMenu,
+  buildRowMenu,
+  buildTabMenu,
+  buildVaultMenu,
+  buildWindowMenus,
+  FORMAT_NAMES,
+  hotkeyLabel,
+  REVEAL_LABEL,
+  runEditorEdit,
+  VIEW_MODES,
+  type CommandEntry,
+} from "./lib/appMenus";
 import { getErrorMessage } from "./lib/errors";
-import { withoutFrontmatter } from "./lib/frontmatter";
-import type { IconName } from "./lib/icons";
 import { cachedImage, loadImage } from "./lib/images";
 import { openMarkdownLink } from "./lib/links";
 import type { LinkSuggestion, NoteContext } from "./lib/noteContext";
-import { findSection, readOutline } from "./lib/outline";
+import { findSection, type Heading } from "./lib/outline";
 import {
   baseName,
   fileNameFor,
@@ -62,31 +69,19 @@ import {
   isSecondaryWindow,
   isTauri,
   listObsidianVaults,
-  loadPreferences,
   openInObsidian,
   openNewWindow,
-  persistPreferences,
   quitApp,
   revealInFinder,
-  setGlass,
-  setNativeTheme,
   syncNativeMenu,
   takeOpenedPaths,
   takeWindowHandoff,
   type NativeMenuState,
 } from "./lib/platform";
 import {
-  addRecentFile,
-  DEFAULT_PREFERENCES,
-  normalizePreferences,
-  removeRecentFile,
-} from "./lib/preferences";
-import {
   acceleratorFor,
   commandFor,
-  describeHotkey,
   FORMATS,
-  hotkeysWith,
   isMac,
   windowCommandFor,
   type CommandId,
@@ -100,26 +95,11 @@ import {
   type NoteTab,
 } from "./lib/tabs";
 import { linkTextFor, resolveFile, splitLink, type TreeRow } from "./lib/vault";
-import type { KnownVault, Preferences, Vault, ViewMode } from "./types";
+import type { Vault } from "./types";
 import "./styles/theme.css";
 import "./styles/layout.css";
 import "./styles/controls.css";
 import "./styles/note.css";
-
-const VIEW_MODES: [ViewMode, IconName, string][] = [
-  ["source", "code-xml", "Source"],
-  ["live", "pen-line", "Live"],
-  ["split", "columns-2", "Split"],
-  ["preview", "book-open", "Preview"],
-];
-
-const FORMAT_NAMES: Record<FormatId, string> = {
-  bold: "Bold",
-  italic: "Italic",
-  link: "Insert link",
-  "toggle-task": "Toggle checkbox",
-  "insert-table": "Insert table",
-};
 
 /** Something to do once the tab `id` is on the screen. */
 interface PendingVisit {
@@ -129,6 +109,17 @@ interface PendingVisit {
   find?: "find" | "replace";
   line?: number;
   match?: string;
+}
+
+const EMPTY_COMMANDS: CommandEntry[] = [];
+
+/** Keeps a callback identity stable across renders while calling the latest version. */
+function useStable<Args extends unknown[], Result>(
+  fn: (...args: Args) => Result,
+) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  return useCallback((...args: Args) => ref.current(...args), []);
 }
 
 /** The path of a note below the vault folder, or null when it is elsewhere. */
@@ -148,19 +139,8 @@ const belongsTo = (vault: Vault | null, tab: NoteTab) =>
 const isOtherFile = (target: string) =>
   hasEnding(target) && !isMarkdownName(target);
 
-/** The vaults Obsidian knows, and those the user added in the settings. */
-function withAddedVaults(found: KnownVault[], added: string[]): KnownVault[] {
-  const missing = added.filter(
-    (path) => !found.some((vault) => vault.path === path),
-  );
-  return [...found, ...missing.map((path) => ({ path, name: baseName(path) }))];
-}
-
 function App() {
-  const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
-  const [systemIsDark, setSystemIsDark] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] =
@@ -170,39 +150,45 @@ function App() {
   const [sidebarView, setSidebarView] = useState<"files" | "search">("files");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocus, setSearchFocus] = useState(0);
-  const [foundVaults, setFoundVaults] = useState<KnownVault[]>([]);
   // Set while the settings wait for a new hotkey. All others then rest.
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [pendingVisit, setPendingVisit] = useState<PendingVisit | null>(null);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const [focusCount, setFocusCount] = useState(0);
   const panesRef = useRef(new Map<number, NotePaneHandle>());
-  const folderClosedRef = useRef(false);
-  const skipPersistRef = useRef(false);
-
-  const { recentFiles, theme, transparency } = preferences;
-  const hotkeys = useMemo(
-    () => hotkeysWith(preferences.hotkeys),
-    [preferences.hotkeys],
+  const paneCallbacksRef = useRef(
+    new Map<number, (pane: NotePaneHandle | null) => void>(),
   );
-  const hotkeyLabel = (id: CommandId) => {
-    const hotkey = hotkeys[id];
-    return hotkey ? describeHotkey(hotkey) : undefined;
-  };
-  const vaults = useMemo(
-    () => withAddedVaults(foundVaults, preferences.addedVaults),
-    [foundVaults, preferences.addedVaults],
-  );
-  const isDark = theme === "dark" || (theme === "system" && systemIsDark);
-  const setPreference = useCallback((change: Partial<Preferences>) => {
-    skipPersistRef.current = false;
-    setPreferences((current) => ({ ...current, ...change }));
+  const paneRefFor = useCallback((id: number) => {
+    let callback = paneCallbacksRef.current.get(id);
+    if (!callback) {
+      // Keep the cached callback even when React calls ref(null) between
+      // renders; replacing it would break React.memo on hidden NotePanes.
+      callback = (pane) => {
+        if (pane) panesRef.current.set(id, pane);
+        else panesRef.current.delete(id);
+      };
+      paneCallbacksRef.current.set(id, callback);
+    }
+    return callback;
   }, []);
-  const setMode = useCallback(
-    (viewMode: ViewMode) => setPreference({ viewMode }),
-    [setPreference],
-  );
+  const folderClosedRef = useRef(false);
 
+  const {
+    preferences,
+    loaded: preferencesLoaded,
+    isDark,
+    hotkeys,
+    foundVaults,
+    vaults,
+    focusCount,
+    setPreference,
+    setMode,
+    recordRecentFile,
+    forgetRecentFile,
+    persistSession,
+  } = usePreferences({ settingsOpen, onError: setError });
+
+  const { recentFiles } = preferences;
   const recovery = useRecovery(setError);
   // Until a recovered draft is restored or discarded, nothing else happens.
   const ready = preferencesLoaded && recovery.ready;
@@ -212,54 +198,20 @@ function App() {
     autoSave: preferences.autoSave,
     defaultFolder: vault.vault?.root ?? null,
     onError: setError,
-    onFileUsed: (file) =>
-      setPreferences((current) => ({
-        ...current,
-        recentFiles: addRecentFile(current.recentFiles, file),
-      })),
-    onFileMissing: (path) =>
-      setPreferences((current) => ({
-        ...current,
-        recentFiles: removeRecentFile(current.recentFiles, path),
-      })),
+    onFileUsed: recordRecentFile,
+    onFileMissing: forgetRecentFile,
     onFileCreated: () => void vault.refresh(),
     onTextReplaced: (id, text) => panesRef.current.get(id)?.setText(text),
   });
   const { active, state } = documents;
   const activeIsNote = isNote(active);
+  const activeIsDirty = isDirty(active);
   // Text and code files have no modes. They look like Source.
   const mode = activeIsNote ? preferences.viewMode : "source";
   const drafts = useDraftWriting(recovery, state.tabs, setError);
   const blocked = !ready || documents.busy;
 
   // --------------------------------------------------- Starting and closing
-
-  useEffect(() => {
-    let current = true;
-    void loadPreferences()
-      .then((loaded) => {
-        if (current) setPreferences(loaded);
-      })
-      .catch((cause) => {
-        if (current)
-          setError(
-            `Preferences could not be loaded: ${getErrorMessage(cause)}`,
-          );
-      })
-      .finally(() => {
-        if (current) setPreferencesLoaded(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  // Look again when the settings open, in case a vault was added in Obsidian.
-  useEffect(() => {
-    void listObsidianVaults()
-      .then(setFoundVaults)
-      .catch(() => undefined);
-  }, [settingsOpen]);
 
   const openWaitingPaths = async () => {
     // Rust keeps the paths, so nothing is lost while a dialog is open.
@@ -296,43 +248,13 @@ function App() {
   }, [ready]);
 
   useEffect(() => {
-    if (!isTauri()) return;
-    const stopPrefs = listen<Preferences>(
-      "preferences-changed",
-      ({ payload }) => {
-        const next = normalizePreferences(payload);
-        skipPersistRef.current = true;
-        setPreferences((current) => ({
-          ...current,
-          theme: next.theme,
-          transparency: next.transparency,
-          fontSize: next.fontSize,
-          writingWidth: next.writingWidth,
-          autoSave: next.autoSave,
-          openInNewTab: next.openInNewTab,
-          ribbonOpen: next.ribbonOpen,
-          hotkeys: next.hotkeys,
-          addedVaults: next.addedVaults,
-          recentFiles: next.recentFiles,
-        }));
-      },
-    );
-    const stopFocus = listen("window-focused", () =>
-      setFocusCount((count) => count + 1),
-    );
-    return () => {
-      void stopPrefs.then((unlisten) => unlisten());
-      void stopFocus.then((unlisten) => unlisten());
-    };
-  }, []);
-
-  useEffect(() => {
     if (!isTauri() || !sessionReady) return;
     const stop = listen("paths-opened", () => openWaitingPathsRef.current());
     // Ask once more, for files that arrived before the listener was in place.
     void stop.then(() => openWaitingPathsRef.current());
     return () => void stop.then((unlisten) => unlisten());
   }, [sessionReady]);
+
   useEffect(() => {
     if (sessionReady && !documents.busy) void openWaitingPathsRef.current();
   }, [sessionReady, documents.busy]);
@@ -343,21 +265,15 @@ function App() {
     state.tabs.flatMap((tab) => (tab.path ? [tab.path] : [])),
   );
   useEffect(() => {
-    if (!sessionReady || vault.loading) return;
-    if (skipPersistRef.current) {
-      skipPersistRef.current = false;
-      return;
-    }
-    void persistPreferences({
-      ...preferences,
+    persistSession({
+      sessionReady,
+      vaultLoading: vault.loading,
       vaultPath,
-      openFiles: JSON.parse(openFiles),
+      openFiles,
       activeFile: active.path,
-    }).catch((cause) =>
-      setError(`Preferences could not be saved: ${getErrorMessage(cause)}`),
-    );
+    });
   }, [
-    preferences,
+    persistSession,
     sessionReady,
     vault.loading,
     vaultPath,
@@ -428,30 +344,6 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ------------------------------------------------------------- Appearance
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => setSystemIsDark(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = isDark ? "dark" : "light";
-    document.documentElement.style.colorScheme = isDark ? "dark" : "light";
-  }, [isDark]);
-
-  useEffect(() => {
-    if (preferencesLoaded) void setNativeTheme(theme).catch(() => undefined);
-  }, [theme, preferencesLoaded]);
-
-  useEffect(() => {
-    if (preferencesLoaded) void setGlass(transparency).catch(() => undefined);
-  }, [transparency, preferencesLoaded]);
-
-  const activeIsDirty = isDirty(active);
   useEffect(() => {
     const title = `${activeIsDirty ? "• " : ""}${withoutExtension(active.name)} — Pero`;
     document.title = title;
@@ -718,8 +610,11 @@ function App() {
 
   // --------------------------------------------------------------- Commands
 
-  const attempt = (action: Promise<void>) =>
-    void action.catch((cause) => setError(getErrorMessage(cause)));
+  const attempt = useCallback(
+    (action: Promise<void>) =>
+      void action.catch((cause) => setError(getErrorMessage(cause))),
+    [],
+  );
 
   const moveTabToNewWindow = async (tab: NoteTab) => {
     if (!isTauri() || documents.stateRef.current.tabs.length <= 1) return;
@@ -735,12 +630,17 @@ function App() {
     }
   };
 
-  const commands: {
-    id: CommandId;
-    name: string;
-    run: () => void;
-    available?: boolean;
-  }[] = [
+  function openSettings(section: SettingsSection = "Appearance") {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  }
+
+  function find(replace: boolean) {
+    if (mode === "preview") setMode("live");
+    setPendingVisit({ id: active.id, find: replace ? "replace" : "find" });
+  }
+
+  const commands: CommandEntry[] = [
     { id: "new", name: "Create new note", run: () => createNote() },
     { id: "new-tab", name: "New tab", run: createTab },
     {
@@ -811,6 +711,15 @@ function App() {
       id: "close-tab",
       name: "Close current tab",
       run: () => void documents.close([active.id]),
+    },
+    {
+      id: "reopen-tab",
+      name: "Reopen closed tab",
+      run: () =>
+        void documents
+          .reopenClosed()
+          .then((tab) => tab && setPendingVisit({ id: tab.id })),
+      available: documents.canReopen,
     },
     {
       id: "next-tab",
@@ -890,7 +799,7 @@ function App() {
     },
     {
       id: "reveal",
-      name: isMac ? "Reveal in Finder" : "Show in file manager",
+      name: REVEAL_LABEL,
       run: () => attempt(revealInFinder(active.path!)),
       available: active.path !== null,
     },
@@ -906,16 +815,7 @@ function App() {
       run: () => openSettings("Appearance"),
     },
   ];
-
-  function openSettings(section: SettingsSection = "Appearance") {
-    setSettingsSection(section);
-    setSettingsOpen(true);
-  }
-
-  function find(replace: boolean) {
-    if (mode === "preview") setMode("live");
-    setPendingVisit({ id: active.id, find: replace ? "replace" : "find" });
-  }
+  const commandById = new Map(commands.map((entry) => [entry.id, entry]));
 
   function run(id: string) {
     if (!ready || documents.busyRef.current) return;
@@ -929,10 +829,12 @@ function App() {
     else if (id === "quit")
       attempt(isTauri() ? quitApp() : getCurrentWindow().close());
     else {
-      const command = commands.find((entry) => entry.id === id);
+      const command = commandById.get(id as CommandId);
       if (command?.available !== false) command?.run();
     }
   }
+  const runStable = useStable((id: CommandId) => run(id));
+
   // On some systems one key press arrives twice: here and through the menu.
   const lastRunRef = useRef({ id: "", from: "", time: 0 });
   const runFrom = (from: "keyboard" | "menu", id: string) => {
@@ -1011,419 +913,89 @@ function App() {
 
   // ------------------------------------------------------------------ Menus
 
-  const menuEntry = (id: CommandId, icon?: IconName) => {
-    const command = commands.find((entry) => entry.id === id)!;
-    return {
-      label: command.name,
-      icon,
-      shortcut: hotkeyLabel(id),
-      disabled: command.available === false,
-      onSelect: () => run(id),
-    };
-  };
+  const menuHelpers = { byId: commandById, hotkeys, run, attempt };
 
-  function runEdit(
-    action: "undo" | "redo" | "cut" | "copy" | "paste" | "select-all",
-  ) {
-    const focused = document.activeElement;
-    const isField =
-      focused instanceof HTMLInputElement ||
-      focused instanceof HTMLTextAreaElement;
-    if (action === "cut" || action === "copy") {
-      if (!isField) panesRef.current.get(active.id)?.focus();
-      document.execCommand(action);
-      return;
-    }
-    if (action === "paste") {
-      void navigator.clipboard
-        .readText()
-        .then((text) => {
-          if (isField) {
-            const start = focused.selectionStart ?? focused.value.length;
-            const end = focused.selectionEnd ?? focused.value.length;
-            focused.setRangeText(text, start, end, "end");
-            focused.dispatchEvent(new Event("input", { bubbles: true }));
-          } else {
-            panesRef.current.get(active.id)?.paste(text);
-          }
-        })
-        .catch(() => {
-          if (!isField) panesRef.current.get(active.id)?.focus();
-          document.execCommand("paste");
-        });
-      return;
-    }
-    if (isField) {
-      if (action === "select-all") focused.select();
-      else document.execCommand(action);
-    } else {
-      panesRef.current.get(active.id)?.edit(action);
-    }
-  }
-
-  const barEntry = (
-    id: CommandId,
-    label: string,
-    extra?: Partial<MenuItem>,
-  ): MenuItem => {
-    const command = commands.find((entry) => entry.id === id)!;
-    return {
-      label,
-      shortcut: hotkeyLabel(id),
-      disabled:
-        blocked ||
-        command.available === false ||
-        (id === "save" && nothingToSave),
-      onSelect: () => run(id),
-      ...extra,
-    };
-  };
-
-  const recentItems: (MenuItem | "separator")[] = [
-    ...(recentFiles.length === 0
-      ? [{ label: "No recent notes", disabled: true }]
-      : recentFiles.map((file) => {
-          const duplicate =
-            recentFiles.filter((other) => other.name === file.name).length > 1;
-          return {
-            label: duplicate
-              ? `${file.name} — ${folderOf(file.path)}`
-              : file.name,
-            disabled: blocked,
-            onSelect: () => void visit(file.path, { newTab: true }),
-          };
-        })),
-    "separator",
-    {
-      label: "Clear Recent Notes",
-      disabled: blocked || recentFiles.length === 0,
-      onSelect: () => run("clear-recent"),
-    },
-  ];
-
-  const windowMenus: TopMenu[] = hasWindowBar()
-    ? [
-        {
-          id: "file",
-          label: "File",
-          items: [
-            barEntry("new", "New Note"),
-            barEntry("new-tab", "New Tab"),
-            barEntry("new-window", "New Window"),
-            barEntry("switcher", "Quick Switcher…"),
-            barEntry("open", "Open File…"),
-            barEntry("open-folder", "Open Folder…"),
-            { label: "Open Recent", items: recentItems },
-            "separator",
-            barEntry("name-note", "Name Note"),
-            barEntry("save", "Save"),
-            barEntry("save-as", "Save As…"),
-            "separator",
-            barEntry("open-in-obsidian", "Open in Obsidian"),
-            "separator",
-            barEntry("close-tab", "Close Tab"),
-            {
-              label: "Close Window",
-              shortcut: "Ctrl+Shift+W",
-              disabled: blocked,
-              onSelect: () => run("close"),
-            },
-          ],
-        },
-        {
-          id: "edit",
-          label: "Edit",
-          items: [
-            {
-              label: "Undo",
-              shortcut: "Ctrl+Z",
-              onSelect: () => runEdit("undo"),
-            },
-            {
-              label: "Redo",
-              shortcut: "Ctrl+Y",
-              onSelect: () => runEdit("redo"),
-            },
-            "separator",
-            {
-              label: "Cut",
-              shortcut: "Ctrl+X",
-              onSelect: () => runEdit("cut"),
-            },
-            {
-              label: "Copy",
-              shortcut: "Ctrl+C",
-              onSelect: () => runEdit("copy"),
-            },
-            {
-              label: "Paste",
-              shortcut: "Ctrl+V",
-              onSelect: () => runEdit("paste"),
-            },
-            {
-              label: "Select All",
-              shortcut: "Ctrl+A",
-              onSelect: () => runEdit("select-all"),
-            },
-            "separator",
-            barEntry("find", "Find…"),
-            barEntry("replace", "Find and Replace…"),
-            barEntry("search", "Search in Folder…"),
-          ],
-        },
-        {
-          id: "format",
-          label: "Format",
-          items: [
-            barEntry("bold", "Bold"),
-            barEntry("italic", "Italic"),
-            barEntry("link", "Link"),
-            barEntry("toggle-task", "Checkbox"),
-            "separator",
-            barEntry("insert-table", "Insert Table"),
-          ],
-        },
-        {
-          id: "view",
-          label: "View",
-          items: [
-            barEntry("palette", "Command Palette…"),
-            "separator",
-            barEntry("mode:source", "Source", { checked: mode === "source" }),
-            barEntry("mode:live", "Live", { checked: mode === "live" }),
-            barEntry("mode:split", "Split", { checked: mode === "split" }),
-            barEntry("mode:preview", "Preview", {
-              checked: mode === "preview",
-            }),
-            barEntry("toggle-reading", "Toggle Reading View"),
-            "separator",
-            barEntry("toggle-sidebar", "Toggle Sidebar"),
-            barEntry("toggle-outline", "Toggle Outline"),
-            barEntry("toggle-ribbon", "Show Ribbon", {
-              checked: preferences.ribbonOpen,
-            }),
-            "separator",
-            barEntry("back", "Back"),
-            barEntry("forward", "Forward"),
-            "separator",
-            barEntry("settings", "Settings…"),
-          ],
-        },
-        {
-          id: "window",
-          label: "Window",
-          items: [
-            {
-              label: "Minimize",
-              onSelect: () => attempt(getCurrentWindow().minimize()),
-            },
-            {
-              label: "Maximize",
-              onSelect: () => attempt(getCurrentWindow().toggleMaximize()),
-            },
-          ],
-        },
-        {
-          id: "help",
-          label: "Help",
-          items: [
-            {
-              label: "About Pero",
-              onSelect: () => openSettings("About"),
-            },
-            {
-              label: "Quit Pero",
-              shortcut: "Ctrl+Q",
-              disabled: blocked,
-              onSelect: () => run("quit"),
-            },
-          ],
-        },
-      ]
+  const windowMenus = hasWindowBar()
+    ? buildWindowMenus(menuHelpers, {
+        mode,
+        ribbonOpen: preferences.ribbonOpen,
+        blocked,
+        nothingToSave,
+        recentFiles,
+        visitRecent: (path) => void visit(path, { newTab: true }),
+        runEdit: (action) =>
+          runEditorEdit(action, panesRef.current.get(active.id)),
+        openSettings,
+      })
     : [];
 
-  function showNoteMenu(button: HTMLElement) {
+  // App renders on every key; these stable callbacks let memoized children skip it.
+  const onOpenFolder = useStable((path: string) => void openFolder(path));
+  const onOpenFile = useStable(
+    (path: string, newTab: boolean, focus: boolean = true) =>
+      void visit(path, { newTab, focus }),
+  );
+  const onOpenSearchResult = useStable(
+    (path: string, line: number, match: string, newTab: boolean) =>
+      void visit(path, { line, match, newTab }),
+  );
+  const onRowMenu = useStable((row: TreeRow, event: MouseEvent) =>
     setMenu(
-      menuBelow(button, {
-        label: "Note actions",
-        align: "right",
-        items: [
-          menuEntry("save"),
-          menuEntry("save-as"),
-          ...(active.path === null ? [menuEntry("name-note", "pencil")] : []),
-          "separator",
-          ...(activeIsNote ? [menuEntry("insert-table", "table")] : []),
-          menuEntry("find", "search"),
-          menuEntry("replace"),
-          "separator",
-          ...(activeIsNote
-            ? [menuEntry("open-in-obsidian", "external-link")]
-            : []),
-          menuEntry("reveal", "folder-open"),
-          // Without a menu bar, the mouse needs another way to everything else.
-          ...(hasBareWindow()
-            ? [
-                "separator" as const,
-                menuEntry("open", "file-input"),
-                menuEntry("new-window", "external-link"),
-                menuEntry("palette", "terminal"),
-              ]
-            : []),
-        ],
-      }),
-    );
-  }
-
-  function showModeMenu(button: HTMLElement) {
+      buildRowMenu(
+        row,
+        vault.vault!.root,
+        vault.index,
+        { x: event.clientX, y: event.clientY },
+        {
+          onOpenNewTab: (path) => void visit(path, { newTab: true }),
+          onCreateInFolder: (folder) => createNote({ folder }),
+          onOpenInObsidian: showInObsidian,
+          attempt,
+        },
+      ),
+    ),
+  );
+  const onVaultMenu = useStable((button: HTMLElement) =>
     setMenu(
-      menuBelow(button, {
-        label: "View mode",
-        align: "right",
-        items: VIEW_MODES.map(([value, icon, label]) => ({
-          label,
-          icon,
-          checked: mode === value,
-          shortcut: hotkeyLabel(`mode:${value}`),
-          onSelect: () => setMode(value),
-        })),
+      buildVaultMenu(button, menuHelpers, vaults, vaultPath, (path) => {
+        void openFolder(path);
       }),
-    );
-  }
-
-  function showVaultMenu(button: HTMLElement) {
+    ),
+  );
+  const onModeMenu = useStable((button: HTMLElement) =>
+    setMenu(buildModeMenu(button, hotkeys, mode, setMode)),
+  );
+  const onNoteMenu = useStable((button: HTMLElement) =>
+    setMenu(buildNoteMenu(button, menuHelpers, active, activeIsNote)),
+  );
+  const onCloseTab = useStable((id: number) => void documents.close([id]));
+  const onNewTab = useStable(() => run("new-tab"));
+  const onTabMenu = useStable((tab: NoteTab, event: MouseEvent) =>
     setMenu(
-      menuBelow(button, {
-        label: "Folders",
-        items: [
-          ...vaults.map((entry) => ({
-            label: entry.name,
-            icon: "vault" as const,
-            checked: entry.path === vaultPath,
-            onSelect: () => void openFolder(entry.path),
-          })),
-          ...(vaults.length > 0 ? ["separator" as const] : []),
-          menuEntry("open-folder", "folder-open"),
-          menuEntry("close-folder", "x"),
-        ],
-      }),
-    );
-  }
-
-  function showTabMenu(tab: NoteTab, event: MouseEvent) {
-    const others = state.tabs.filter((other) => other.id !== tab.id);
-    setMenu({
-      label: `Tab ${withoutExtension(tab.name)}`,
-      x: event.clientX,
-      y: event.clientY,
-      items: [
-        { label: "Close", onSelect: () => void documents.close([tab.id]) },
+      buildTabMenu(
+        tab,
+        state.tabs,
+        { x: event.clientX, y: event.clientY },
         {
-          label: "Close others",
-          disabled: others.length === 0,
-          onSelect: () => void documents.close(others.map(({ id }) => id)),
+          onClose: (ids) => void documents.close(ids),
+          onMoveToNewWindow: (target) => void moveTabToNewWindow(target),
+          attempt,
         },
-        ...(isTauri()
-          ? [
-              {
-                label: "Move to new window",
-                icon: "external-link" as const,
-                disabled: others.length === 0,
-                onSelect: () => void moveTabToNewWindow(tab),
-              },
-            ]
-          : []),
-        "separator",
-        {
-          label: isMac ? "Reveal in Finder" : "Show in file manager",
-          icon: "folder-open",
-          disabled: tab.path === null,
-          onSelect: () => attempt(revealInFinder(tab.path!)),
-        },
-      ],
-    });
-  }
-
-  function showRowMenu(row: TreeRow, event: MouseEvent) {
-    const root = vault.vault!.root;
-    const path = row.note?.path ?? joinPath(root, row.key);
-    setMenu({
-      label: row.name,
-      x: event.clientX,
-      y: event.clientY,
-      items: [
-        ...(row.note
-          ? [
-              {
-                label: "Open in new tab",
-                icon: "plus" as const,
-                onSelect: () => void visit(path, { newTab: true }),
-              },
-              ...(isTauri()
-                ? [
-                    {
-                      label: "Open in new window",
-                      icon: "external-link" as const,
-                      onSelect: () =>
-                        attempt(
-                          openNewWindow({
-                            path,
-                            vaultPath: vault.vaultRef.current?.root ?? null,
-                          }),
-                        ),
-                    },
-                  ]
-                : []),
-            ]
-          : [
-              {
-                label: "New note here",
-                icon: "square-pen" as const,
-                onSelect: () => createNote({ folder: path }),
-              },
-            ]),
-        ...(row.note?.kind === "note"
-          ? [
-              {
-                label: "Copy link",
-                icon: "file-text" as const,
-                onSelect: () =>
-                  attempt(
-                    navigator.clipboard.writeText(
-                      `[[${linkTextFor(vault.index, row.note!)}]]`,
-                    ),
-                  ),
-              },
-              {
-                label: "Open in Obsidian",
-                icon: "external-link" as const,
-                onSelect: () => attempt(showInObsidian(path)),
-              },
-            ]
-          : []),
-        {
-          label: isMac ? "Reveal in Finder" : "Show in file manager",
-          icon: "folder-open" as const,
-          onSelect: () => attempt(revealInFinder(path)),
-        },
-      ],
-    });
-  }
-
-  // Remembered as a preference only at the end, not for every pixel. The mouse
-  // can stop between two pixels, but Rust only accepts whole numbers.
-  function resizeSidebar(event: ReactPointerEvent<HTMLDivElement>) {
-    const handle = event.currentTarget;
-    const start = event.clientX - preferences.sidebarWidth;
-    handle.setPointerCapture(event.pointerId);
-    const width = (move: PointerEvent) =>
-      Math.round(Math.min(480, Math.max(200, move.clientX - start)));
-    handle.onpointermove = (move) => setDragWidth(width(move));
-    handle.onpointerup = (end) => {
-      setPreference({ sidebarWidth: width(end) });
-      setDragWidth(null);
-      handle.onpointermove = handle.onpointerup = null;
-    };
-  }
+      ),
+    ),
+  );
+  const onTearOutTab = useStable(
+    (tab: NoteTab) => void moveTabToNewWindow(tab),
+  );
+  const onResizeEnd = useCallback(
+    (sidebarWidth: number) => setPreference({ sidebarWidth }),
+    [setPreference],
+  );
+  const onAddVault = useStable(() => void addVault());
+  const onCloseSettings = useCallback(() => setSettingsOpen(false), []);
+  const onSelectHeading = useStable(({ line }: Heading) =>
+    panesRef.current.get(documents.stateRef.current.activeId)?.reveal(line),
+  );
 
   // --------------------------------------------------------------- Contents
 
@@ -1447,62 +1019,18 @@ function App() {
     return items;
   }, [palette, recentFiles, vault.vault]);
 
-  const settledContent = useDebouncedValue(active.content, 140);
-  // Notes are measured in words, everything else in lines.
-  const length = useMemo(() => {
-    const count = activeIsNote
-      ? (withoutFrontmatter(settledContent).match(/\S+/gu)?.length ?? 0)
-      : settledContent.split(/\r\n|\n|\r/).length;
-    const unit = activeIsNote ? "word" : "line";
-    return `${count.toLocaleString()} ${unit}${count === 1 ? "" : "s"}`;
-  }, [settledContent, activeIsNote]);
-  const headings = useMemo(
-    () =>
-      preferences.outlineOpen && activeIsNote
-        ? readOutline(settledContent)
-        : [],
-    [preferences.outlineOpen, settledContent, activeIsNote],
-  );
-
   const relativePath = relativeTo(vault.vault, active.path);
   const breadcrumb = active.path
     ? relativePath === null
       ? shortFolder(active.path)
       : folderOf(relativePath).split("/").filter(Boolean).join(" / ")
     : "";
-  const [, modeIcon, modeName] = VIEW_MODES.find(([value]) => value === mode)!;
-  const statusText =
-    documents.saveState === "saving"
-      ? "Saving…"
-      : activeIsDirty
-        ? "Edited"
-        : documents.saveState === "saved"
-          ? "Saved"
-          : active.path
-            ? "Up to date"
-            : "Not saved yet";
-
-  const iconButton = (id: CommandId, icon: IconName, label: string) => (
-    <button
-      className="icon-button"
-      aria-label={label}
-      title={[label, hotkeyLabel(id)].filter(Boolean).join("  ")}
-      disabled={commands.find((entry) => entry.id === id)?.available === false}
-      onClick={() => run(id)}
-    >
-      <Icon name={icon} />
-    </button>
-  );
-  const sidebarToggle = iconButton(
-    "toggle-sidebar",
-    "panel-left",
-    preferences.sidebarOpen ? "Hide sidebar" : "Show sidebar",
-  );
   const covered = documents.question ? true : undefined;
+  const tauri = isTauri();
 
   const shell = (
     <main
-      className={`app-shell${isTauri() && isMac ? " has-traffic-lights" : ""}${hasBareWindow() ? " has-window-buttons" : ""}`}
+      className={`app-shell${tauri && isMac ? " has-traffic-lights" : ""}${hasBareWindow() ? " has-window-buttons" : ""}`}
       aria-busy={documents.busy}
       style={
         {
@@ -1512,248 +1040,113 @@ function App() {
         } as CSSProperties
       }
     >
-      {preferences.ribbonOpen && (
-        <nav className="ribbon" aria-label="Quick actions" inert={covered}>
-          <div className="ribbon-top" data-tauri-drag-region />
-          {iconButton("switcher", "file-input", "Quick switcher")}
-          {iconButton("new", "square-pen", "New note")}
-          {iconButton("open-folder", "folder-open", "Open folder")}
-          {iconButton("palette", "terminal", "Command palette")}
-        </nav>
-      )}
-
-      {preferences.sidebarOpen && (
-        <aside className="sidebar" aria-label="Sidebar" inert={covered}>
-          <header className="sidebar-header" data-tauri-drag-region>
-            {sidebarToggle}
-            {vault.vault && (
-              <>
-                <button
-                  className="icon-button"
-                  aria-label="Files"
-                  title="Files"
-                  aria-pressed={sidebarView === "files"}
-                  onClick={() => setSidebarView("files")}
-                >
-                  <Icon name="folder" />
-                </button>
-                <button
-                  className="icon-button"
-                  aria-label="Search"
-                  title={["Search", hotkeyLabel("search")]
-                    .filter(Boolean)
-                    .join("  ")}
-                  aria-pressed={sidebarView === "search"}
-                  onClick={() => run("search")}
-                >
-                  <Icon name="search" />
-                </button>
-              </>
-            )}
-          </header>
-          {!vault.vault ? (
-            <StartPane
-              vaults={vaults}
-              recentFiles={recentFiles}
-              loading={vault.loading}
-              onChooseFolder={() => run("open-folder")}
-              onOpenVault={(path) => void openFolder(path)}
-              onOpenFile={(path, newTab) => void visit(path, { newTab })}
-            />
-          ) : sidebarView === "search" ? (
-            <SearchPane
-              vault={vault.vault}
-              query={searchQuery}
-              onQueryChange={setSearchQuery}
-              focusRequest={searchFocus}
-              onOpen={(path, line, match, newTab) =>
-                void visit(path, { line, match, newTab })
-              }
-            />
-          ) : (
-            <FileExplorer
-              key={vault.vault.root}
-              vault={vault.vault}
-              activePath={active.path}
-              // The focus stays in the list, to look through several notes.
-              onOpen={(path, newTab) =>
-                void visit(path, { newTab, focus: false })
-              }
-              onNewNote={() => run("new")}
-              onRefresh={() => run("refresh-folder")}
-              onRowMenu={showRowMenu}
-            />
-          )}
-          <footer className="sidebar-footer">
-            {vault.vault && (
-              <button
-                className="vault-switcher"
-                aria-haspopup="menu"
-                title={vault.vault.root}
-                onClick={(event) => showVaultMenu(event.currentTarget)}
-              >
-                <Icon name="chevrons-up-down" size={14} />
-                <span>{vault.vault.name}</span>
-              </button>
-            )}
-            <span className="spacer" />
-            {iconButton("settings", "settings", "Settings")}
-          </footer>
-          <div
-            className="resize-handle"
-            aria-hidden="true"
-            onPointerDown={resizeSidebar}
-          />
-        </aside>
-      )}
+      <AppSidebar
+        ribbonOpen={preferences.ribbonOpen}
+        sidebarOpen={preferences.sidebarOpen}
+        sidebarWidth={preferences.sidebarWidth}
+        sidebarView={sidebarView}
+        vault={vault.vault}
+        vaultLoading={vault.loading}
+        vaults={vaults}
+        recentFiles={recentFiles}
+        activePath={active.path}
+        searchQuery={searchQuery}
+        searchFocus={searchFocus}
+        hotkeys={hotkeys}
+        covered={covered}
+        onRun={runStable}
+        onSidebarView={setSidebarView}
+        onSearchQuery={setSearchQuery}
+        onOpenFolder={onOpenFolder}
+        onOpenFile={onOpenFile}
+        onOpenSearchResult={onOpenSearchResult}
+        onRowMenu={onRowMenu}
+        onVaultMenu={onVaultMenu}
+        onDragWidth={setDragWidth}
+        onResizeEnd={onResizeEnd}
+      />
 
       <div className="center">
         <header className="tab-bar" data-tauri-drag-region inert={covered}>
-          {!preferences.sidebarOpen && sidebarToggle}
+          {!preferences.sidebarOpen && (
+            <button
+              className="icon-button"
+              aria-label="Show sidebar"
+              title={["Show sidebar", hotkeyLabel(hotkeys, "toggle-sidebar")]
+                .filter(Boolean)
+                .join("  ")}
+              onClick={() => run("toggle-sidebar")}
+            >
+              <Icon name="panel-left" />
+            </button>
+          )}
           <TabBar
             tabs={state.tabs}
             activeId={state.activeId}
             onActivate={documents.activate}
-            onClose={(id) => void documents.close([id])}
-            onNew={() => run("new-tab")}
-            onTabMenu={showTabMenu}
-            onTearOut={
-              isTauri() ? (tab) => void moveTabToNewWindow(tab) : undefined
-            }
+            onClose={onCloseTab}
+            onNew={onNewTab}
+            onTabMenu={onTabMenu}
+            onTearOut={tauri ? onTearOutTab : undefined}
           />
           <span className="spacer" data-tauri-drag-region />
-          {iconButton(
-            "toggle-outline",
-            "panel-right",
-            preferences.outlineOpen ? "Hide outline" : "Show outline",
-          )}
-        </header>
-
-        {recovery.offered.length > 0 && (
-          <div
-            className="banner"
-            role="region"
-            aria-label="Recover unsaved note"
-          >
-            <span>
-              Recover unsaved changes to{" "}
-              <strong>
-                {recovery.offered.map((draft) => draft.name).join(", ")}
-              </strong>
-              ?
-            </span>
-            <button
-              className="button primary"
-              onClick={() => {
-                documents.restoreDrafts(recovery.offered);
-                recovery.acceptOffered();
-                if (mode === "preview") setMode("live");
-              }}
-            >
-              Restore draft
-            </button>
-            <button
-              className="button"
-              onClick={() => void recovery.discardOffered()}
-            >
-              Discard draft
-            </button>
-          </div>
-        )}
-        {ready && active.diskRevision && (
-          <div
-            className="banner"
-            role="region"
-            aria-label="File changed on disk"
-            inert={covered}
-          >
-            <span>
-              This file changed or became unavailable on disk. Your text is
-              safe.
-            </span>
-            <button
-              className="button"
-              disabled={documents.busy}
-              onClick={() => void documents.reload(active.id)}
-            >
-              Reload from disk
-            </button>
-            <button
-              className="button primary"
-              disabled={documents.busy}
-              onClick={() => documents.keepMine(active.id)}
-            >
-              Keep my changes
-            </button>
-          </div>
-        )}
-        {active.keptOver && (
-          <div className="banner" role="status" inert={covered}>
-            <span>
-              Your changes are kept. Save to a different file to preserve both
-              versions.
-            </span>
-            <button
-              className="button primary"
-              disabled={documents.busy}
-              onClick={() => run("save-as")}
-            >
-              Save my version as…
-            </button>
-          </div>
-        )}
-        {error && (
-          <div className="banner error" role="alert" inert={covered}>
-            <span>{error}</span>
-            <button
-              className="icon-button"
-              aria-label="Dismiss error"
-              onClick={() => setError(null)}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        )}
-
-        <header className="view-header" inert={covered}>
-          {iconButton("back", "arrow-left", "Back")}
-          {iconButton("forward", "arrow-right", "Forward")}
-          <div className="view-title" title={active.path ?? "Not saved yet"}>
-            {breadcrumb && (
-              <span className="view-folder">{breadcrumb} /&nbsp;</span>
-            )}
-            <span>{withoutExtension(active.name)}</span>
-          </div>
-          {activeIsNote && (
-            <button
-              className="icon-button"
-              aria-label={`View mode: ${modeName}`}
-              title={`View mode: ${modeName}`}
-              aria-haspopup="menu"
-              onClick={(event) => showModeMenu(event.currentTarget)}
-            >
-              <Icon name={modeIcon} />
-            </button>
-          )}
           <button
             className="icon-button"
-            aria-label="More actions"
-            title="More actions"
-            aria-haspopup="menu"
-            onClick={(event) => showNoteMenu(event.currentTarget)}
+            aria-label={
+              preferences.outlineOpen ? "Hide outline" : "Show outline"
+            }
+            title={[
+              preferences.outlineOpen ? "Hide outline" : "Show outline",
+              hotkeyLabel(hotkeys, "toggle-outline"),
+            ]
+              .filter(Boolean)
+              .join("  ")}
+            onClick={() => run("toggle-outline")}
           >
-            <Icon name="ellipsis-vertical" />
+            <Icon name="panel-right" />
           </button>
         </header>
+
+        <AppBanners
+          ready={ready}
+          busy={documents.busy}
+          covered={covered}
+          offered={recovery.offered}
+          diskChanged={Boolean(active.diskRevision)}
+          keptOver={Boolean(active.keptOver)}
+          error={error}
+          onRestoreDrafts={() => {
+            documents.restoreDrafts(recovery.offered);
+            recovery.acceptOffered();
+            if (mode === "preview") setMode("live");
+          }}
+          onDiscardDrafts={() => void recovery.discardOffered()}
+          onReload={() => void documents.reload(active.id)}
+          onKeepMine={() => documents.keepMine(active.id)}
+          onSaveAs={() => run("save-as")}
+          onDismissError={() => setError(null)}
+        />
+
+        <ViewHeader
+          name={active.name}
+          path={active.path}
+          breadcrumb={breadcrumb}
+          isNote={activeIsNote}
+          mode={mode}
+          canBack={active.back.length > 0}
+          canForward={active.forward.length > 0}
+          hotkeys={hotkeys}
+          covered={covered}
+          onRun={runStable}
+          onShowModeMenu={onModeMenu}
+          onShowNoteMenu={onNoteMenu}
+        />
 
         <div className="workspace" inert={covered || !ready ? true : undefined}>
           {state.tabs.map((tab) => (
             <NotePane
               key={tab.id}
-              ref={(pane) => {
-                if (pane) panesRef.current.set(tab.id, pane);
-                else panesRef.current.delete(tab.id);
-              }}
+              ref={paneRefFor(tab.id)}
               tab={tab}
               active={tab.id === state.activeId}
               mode={preferences.viewMode}
@@ -1776,37 +1169,29 @@ function App() {
                       "open-folder": "Open folder",
                     }[id]
                   }
-                  <kbd>{hotkeyLabel(id)}</kbd>
+                  <kbd>{hotkeyLabel(hotkeys, id)}</kbd>
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <footer className="status-bar">
-          <span
-            className={`save-status status-${documents.saveState}`}
-            aria-live="polite"
-          >
-            {statusText}
-          </span>
-          <span>{length}</span>
-          <span>{active.content.length.toLocaleString()} characters</span>
-        </footer>
+        <StatusBar
+          content={active.content}
+          isNote={activeIsNote}
+          hasPath={active.path !== null}
+          isDirty={activeIsDirty}
+          saveState={documents.saveState}
+        />
       </div>
 
       {preferences.outlineOpen && (
-        <aside className="outline-pane" aria-label="Outline" inert={covered}>
-          <header className="outline-header" data-tauri-drag-region="deep">
-            <h2>Outline</h2>
-          </header>
-          <Outline
-            headings={headings}
-            onSelect={({ line }) =>
-              panesRef.current.get(active.id)?.reveal(line)
-            }
-          />
-        </aside>
+        <OutlinePane
+          content={active.content}
+          isNote={activeIsNote}
+          covered={covered}
+          onSelect={onSelectHeading}
+        />
       )}
 
       {hasBareWindow() && <WindowButtons onError={setError} />}
@@ -1829,7 +1214,7 @@ function App() {
                   .map(({ id, name }) => ({
                     id,
                     label: name,
-                    shortcut: hotkeyLabel(id),
+                    shortcut: hotkeyLabel(hotkeys, id),
                   }))
           }
           canCreate={palette === "notes"}
@@ -1854,12 +1239,12 @@ function App() {
         initialSection={settingsSection}
         settings={preferences}
         hasGlass={glassAtStart() !== null}
-        commands={commands}
+        commands={settingsOpen ? commands : EMPTY_COMMANDS}
         foundVaults={foundVaults}
         onChange={setPreference}
-        onAddVault={() => void addVault()}
+        onAddVault={onAddVault}
         onRecording={setRecordingHotkey}
-        onClose={() => setSettingsOpen(false)}
+        onClose={onCloseSettings}
       />
       {documents.question && (
         <UnsavedDialog

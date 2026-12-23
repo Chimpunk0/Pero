@@ -2,12 +2,13 @@
 //!
 //! Everything in this module only reads. Writing notes stays in `document.rs`,
 //! so there is a single place to check when thinking about file safety.
+//! Searching inside the notes is in `search.rs`.
 
-use crate::document::{is_markdown, MAX_DOCUMENT_BYTES};
+use crate::document::is_markdown;
 use serde::Serialize;
 use std::{
+    ffi::OsStr,
     fs,
-    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -15,10 +16,6 @@ use std::{
 const MAX_ENTRIES: usize = 50_000;
 const MAX_DEPTH: usize = 32;
 const MAX_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
-const MAX_FILES_WITH_MATCHES: usize = 200;
-const MAX_MATCHES_PER_FILE: usize = 20;
-const EXCERPT_BEFORE: usize = 40;
-const EXCERPT_LENGTH: usize = 180;
 
 const IMAGE_EXTENSIONS: [&str; 9] = [
     "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico",
@@ -72,22 +69,6 @@ pub struct Vault {
     truncated: bool,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchMatch {
-    /// 1-based, like the line numbers shown in the editor.
-    line: usize,
-    text: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchHit {
-    path: String,
-    relative: String,
-    matches: Vec<SearchMatch>,
-}
-
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KnownVault {
@@ -101,10 +82,13 @@ fn display_name(path: &Path) -> String {
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
+/// Whether `value` is in the list. Upper and lower case do not matter.
+fn is_one_of(value: Option<&OsStr>, known: &[&str]) -> bool {
+    value.is_some_and(|value| known.iter().any(|known| value.eq_ignore_ascii_case(known)))
+}
+
 fn has_extension(path: &Path, extensions: &[&str]) -> bool {
-    path.extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| extensions.contains(&value.to_lowercase().as_str()))
+    is_one_of(path.extension(), extensions)
 }
 
 fn kind_of(path: &Path) -> Option<FileKind> {
@@ -112,16 +96,14 @@ fn kind_of(path: &Path) -> Option<FileKind> {
         Some(FileKind::Note)
     } else if has_extension(path, &IMAGE_EXTENSIONS) {
         Some(FileKind::Image)
-    } else if has_extension(path, TEXT_EXTENSIONS)
-        || TEXT_NAMES.contains(&display_name(path).to_lowercase().as_str())
-    {
+    } else if has_extension(path, TEXT_EXTENSIONS) || is_one_of(path.file_name(), &TEXT_NAMES) {
         Some(FileKind::Text)
     } else {
         None
     }
 }
 
-fn open_folder(path: &str) -> Result<PathBuf, String> {
+pub(crate) fn open_folder(path: &str) -> Result<PathBuf, String> {
     let root = fs::canonicalize(path)
         .map_err(|_| "The folder was not found. It may have been moved or deleted.".to_string())?;
     if root.is_dir() {
@@ -134,7 +116,7 @@ fn open_folder(path: &str) -> Result<PathBuf, String> {
 /// Collects the notes, text files and images below `root`. Hidden folders such
 /// as `.obsidian`, `.git` and `.trash` are skipped, and so are linked folders,
 /// because a link pointing at its own parent would never end.
-fn collect(root: &Path) -> (Vec<(PathBuf, FileKind)>, bool) {
+pub(crate) fn collect(root: &Path) -> (Vec<(PathBuf, FileKind)>, bool) {
     let mut found = Vec::new();
     let mut folders = vec![(root.to_path_buf(), 0)];
     let mut visited = 0;
@@ -169,8 +151,9 @@ fn collect(root: &Path) -> (Vec<(PathBuf, FileKind)>, bool) {
                     truncated = true;
                 }
             } else if let Some(kind) = kind_of(&path) {
-                // `is_file` follows links, so a linked folder is left out here.
-                if path.is_file() {
+                // Only a link needs a second look at the disk, to find out if it
+                // leads to a file. Linked folders are left out here.
+                if file_type.is_file() || (file_type.is_symlink() && path.is_file()) {
                     found.push((path, kind));
                 }
             }
@@ -179,7 +162,7 @@ fn collect(root: &Path) -> (Vec<(PathBuf, FileKind)>, bool) {
     (found, truncated)
 }
 
-fn relative_name(root: &Path, path: &Path) -> String {
+pub(crate) fn relative_name(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .components()
@@ -207,116 +190,6 @@ pub fn list(path: &str) -> Result<Vault, String> {
         files,
         truncated,
     })
-}
-
-/// Cuts a long line down to the part around the match. Works on characters
-/// instead of bytes, so accented letters are never split in half.
-fn excerpt(line: &str, needle: &str) -> String {
-    let line = line.trim();
-    let lowered = line.to_lowercase();
-    let match_start = lowered
-        .find(needle)
-        .map(|index| lowered[..index].chars().count())
-        .unwrap_or(0);
-    let start = match_start.saturating_sub(EXCERPT_BEFORE);
-    let length = line.chars().count();
-    let text: String = line.chars().skip(start).take(EXCERPT_LENGTH).collect();
-    format!(
-        "{}{}{}",
-        if start > 0 { "…" } else { "" },
-        text,
-        if start + EXCERPT_LENGTH < length {
-            "…"
-        } else {
-            ""
-        }
-    )
-}
-
-/// Finds the lines of the properties block that list tags. There, `#` is left
-/// out: `tags: [work, idea]` or `tags:` followed by lines such as `- work`.
-fn tag_property_lines(contents: &str) -> Range<usize> {
-    // Some Windows programs put an invisible mark in front.
-    let contents = contents.trim_start_matches('\u{feff}');
-    let mut lines = contents.lines().enumerate();
-    if lines
-        .next()
-        .is_none_or(|(_, line)| line.trim_end() != "---")
-    {
-        return 0..0;
-    }
-    let mut start = None;
-    for (index, line) in lines {
-        let is_item = line.trim_start().starts_with("- ");
-        if let (Some(start), false) = (start, is_item) {
-            return start..index;
-        }
-        if line.trim_end() == "---" {
-            break;
-        }
-        if line.starts_with("tags:") || line.starts_with("tag:") {
-            start = Some(index);
-        }
-    }
-    0..0
-}
-
-fn matches_in(contents: &str, needle: &str) -> Vec<SearchMatch> {
-    let tag = needle.strip_prefix('#').filter(|tag| !tag.is_empty());
-    let tag_lines = tag.map_or(0..0, |_| tag_property_lines(contents));
-    let lists_tag = |line: &str| {
-        line.split(|character: char| character.is_whitespace() || "[],\"'".contains(character))
-            .any(|word| Some(word) == tag)
-    };
-    contents
-        .lines()
-        .enumerate()
-        .filter(|(index, line)| {
-            let line = line.to_lowercase();
-            line.contains(needle) || (tag_lines.contains(index) && lists_tag(&line))
-        })
-        .take(MAX_MATCHES_PER_FILE)
-        .map(|(index, line)| SearchMatch {
-            line: index + 1,
-            text: excerpt(line, needle),
-        })
-        .collect()
-}
-
-/// Finds notes and text files containing `query`, ignoring upper and lower case.
-pub fn search(path: &str, query: &str) -> Result<Vec<SearchHit>, String> {
-    let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
-        return Ok(Vec::new());
-    }
-    let root = open_folder(path)?;
-    let (mut files, _) = collect(&root);
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-
-    let mut hits = Vec::new();
-    for (path, kind) in files {
-        if kind == FileKind::Image
-            || fs::metadata(&path).map_or(true, |data| data.len() > MAX_DOCUMENT_BYTES)
-        {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else {
-            continue;
-        };
-        let matches = matches_in(&String::from_utf8_lossy(&bytes), &needle);
-        if matches.is_empty() {
-            continue;
-        }
-        hits.push(SearchHit {
-            relative: relative_name(&root, &path),
-            path: path.to_string_lossy().into_owned(),
-            matches,
-        });
-        if hits.len() == MAX_FILES_WITH_MATCHES {
-            break;
-        }
-    }
-    Ok(hits)
 }
 
 /// Walks up from a note to the folder Obsidian marked with `.obsidian`.
@@ -378,11 +251,11 @@ pub fn read_image(path: &str) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tempfile::{tempdir, TempDir};
 
-    fn vault_with(files: &[(&str, &str)]) -> TempDir {
+    pub(crate) fn vault_with(files: &[(&str, &str)]) -> TempDir {
         let directory = tempdir().unwrap();
         for (name, contents) in files {
             let path = directory.path().join(name);
@@ -392,7 +265,7 @@ mod tests {
         directory
     }
 
-    fn path_of(directory: &TempDir) -> &str {
+    pub(crate) fn path_of(directory: &TempDir) -> &str {
         directory.path().to_str().unwrap()
     }
 
@@ -444,44 +317,19 @@ mod tests {
         assert_eq!(list(path_of(&vault)).unwrap().files.len(), 1);
     }
 
+    #[cfg(unix)]
     #[test]
-    fn search_ignores_case_and_reports_line_numbers() {
-        let vault = vault_with(&[
-            ("a.md", "first\nSecond ČAJ line\nthird"),
-            ("b.md", "nothing here"),
-        ]);
-        let hits = search(path_of(&vault), " čaj ").unwrap();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].relative, "a.md");
-        assert_eq!(hits[0].matches[0].line, 2);
-        assert_eq!(hits[0].matches[0].text, "Second ČAJ line");
-        assert!(search(path_of(&vault), "   ").unwrap().is_empty());
-    }
-
-    #[test]
-    fn searching_a_tag_also_finds_it_in_the_properties() {
-        let lines = |contents: &str| -> Vec<usize> {
-            matches_in(contents, "#work")
-                .iter()
-                .map(|found| found.line)
-                .collect()
+    fn linked_files_are_listed_but_not_links_to_folders_or_to_nothing() {
+        let vault = vault_with(&[("a.md", ""), ("folder/b.md", "")]);
+        let link = |to: &str, name: &str| {
+            std::os::unix::fs::symlink(vault.path().join(to), vault.path().join(name)).unwrap();
         };
-        assert_eq!(lines("---\ntags: [Work, idea]\n---\nand #work"), [2, 4]);
-        assert_eq!(
-            lines("---\ntags:\n  - work\n  - working\ntitle: work\n---\nwork"),
-            [3]
-        );
-        assert_eq!(lines("\u{feff}---\ntags: work\n---"), [2]);
-        assert!(lines("tags: work").is_empty());
-    }
-
-    #[test]
-    fn long_lines_are_shortened_around_the_match() {
-        let line = format!("{}needle{}", "é".repeat(500), "ž".repeat(500));
-        let text = excerpt(&line, "needle");
-        assert!(text.starts_with('…') && text.ends_with('…'));
-        assert!(text.contains("needle"));
-        assert!(text.chars().count() <= EXCERPT_LENGTH + 2);
+        link("a.md", "link.md");
+        link("folder", "folder-link.md");
+        link("missing.md", "broken.md");
+        let listed = list(path_of(&vault)).unwrap();
+        let names: Vec<_> = listed.files.iter().map(|file| &file.relative).collect();
+        assert_eq!(names, ["a.md", "folder/b.md", "link.md"]);
     }
 
     #[test]

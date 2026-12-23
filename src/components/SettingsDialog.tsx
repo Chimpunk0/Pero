@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { KnownVault, Preferences, ThemePreference } from "../types";
 import { About } from "./About";
 import { HotkeySettings, type NamedCommand } from "./HotkeySettings";
@@ -33,7 +33,77 @@ const THEMES: [ThemePreference, "sun" | "moon" | "monitor", string][] = [
   ["system", "monitor", "System"],
 ];
 
-export function SettingsDialog({
+function SwitchSetting({
+  id,
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="setting">
+      <div>
+        <label htmlFor={id}>{label}</label>
+        <p>{description}</p>
+      </div>
+      <input
+        id={id}
+        className="switch"
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </div>
+  );
+}
+
+function RangeSetting({
+  id,
+  label,
+  description,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="setting">
+      <div>
+        <label htmlFor={id}>{label}</label>
+        <p>{description}</p>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <output>{value} px</output>
+    </div>
+  );
+}
+
+export const SettingsDialog = memo(function SettingsDialog({
   open,
   initialSection = "Appearance",
   settings,
@@ -60,6 +130,7 @@ export function SettingsDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const navRef = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState<SettingsSection>(initialSection);
 
   useEffect(() => {
@@ -70,6 +141,25 @@ export function SettingsDialog({
     // Closing also returns the focus to where it was before.
     else if (ref.current?.open) ref.current.close();
   }, [open, initialSection]);
+
+  function moveSection(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next =
+      event.key === "ArrowDown"
+        ? (index + 1) % SECTIONS.length
+        : event.key === "ArrowUp"
+          ? (index - 1 + SECTIONS.length) % SECTIONS.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? SECTIONS.length - 1
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    setSection(SECTIONS[next]);
+    navRef.current
+      ?.querySelectorAll<HTMLElement>('[role="tab"]')
+      [next]?.focus();
+  }
 
   return (
     <dialog
@@ -83,192 +173,139 @@ export function SettingsDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="settings-layout">
-        <div className="settings-nav" role="tablist" aria-label="Settings">
-          <h2>Settings</h2>
-          {SECTIONS.map((name) => (
-            <button
-              key={name}
-              role="tab"
-              aria-selected={section === name}
-              onClick={() => setSection(name)}
+      {open && (
+        <>
+          <div className="settings-layout">
+            <div
+              ref={navRef}
+              className="settings-nav"
+              role="tablist"
+              aria-label="Settings"
+              aria-orientation="vertical"
             >
-              {name}
-            </button>
-          ))}
-        </div>
-        <section
-          className="settings-panel"
-          role="tabpanel"
-          aria-label={section}
-        >
-          {section === "Appearance" && (
-            <>
-              <div className="setting">
-                <div>
-                  <h3>Theme</h3>
-                  <p>System follows the appearance of your device.</p>
-                </div>
-                <div className="segmented" role="group" aria-label="Theme">
-                  {THEMES.map(([value, icon, name]) => (
-                    <button
-                      key={value}
-                      aria-pressed={settings.theme === value}
-                      aria-label={`${name} theme`}
-                      onClick={() => onChange({ theme: value })}
-                    >
-                      <Icon name={icon} size={15} />
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {hasGlass && (
-                <div className="setting">
-                  <div>
-                    <label htmlFor="transparency">Transparent sidebars</label>
-                    <p>Lets the blurred background shine through.</p>
+              <h2>Settings</h2>
+              {SECTIONS.map((name, index) => (
+                <button
+                  key={name}
+                  role="tab"
+                  aria-selected={section === name}
+                  tabIndex={section === name ? 0 : -1}
+                  onKeyDown={(event) => moveSection(event, index)}
+                  onClick={() => setSection(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <section
+              className="settings-panel"
+              role="tabpanel"
+              aria-label={section}
+            >
+              {section === "Appearance" && (
+                <>
+                  <div className="setting">
+                    <div>
+                      <h3>Theme</h3>
+                      <p>System follows the appearance of your device.</p>
+                    </div>
+                    <div className="segmented" role="group" aria-label="Theme">
+                      {THEMES.map(([value, icon, name]) => (
+                        <button
+                          key={value}
+                          aria-pressed={settings.theme === value}
+                          aria-label={`${name} theme`}
+                          onClick={() => onChange({ theme: value })}
+                        >
+                          <Icon name={icon} size={15} />
+                          {name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <input
-                    id="transparency"
-                    className="switch"
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.transparency}
-                    onChange={(event) =>
-                      onChange({ transparency: event.target.checked })
-                    }
+                  {hasGlass && (
+                    <SwitchSetting
+                      id="transparency"
+                      label="Transparent sidebars"
+                      description="Lets the blurred background shine through."
+                      checked={settings.transparency}
+                      onChange={(transparency) => onChange({ transparency })}
+                    />
+                  )}
+                  <RangeSetting
+                    id="font-size"
+                    label="Text size"
+                    description="Used while writing and reading."
+                    min={12}
+                    max={24}
+                    value={settings.fontSize}
+                    onChange={(fontSize) => onChange({ fontSize })}
                   />
-                </div>
+                  <RangeSetting
+                    id="writing-width"
+                    label="Writing width"
+                    description="Shorter lines are easier to read."
+                    min={600}
+                    max={1100}
+                    step={20}
+                    value={settings.writingWidth}
+                    onChange={(writingWidth) => onChange({ writingWidth })}
+                  />
+                  <SwitchSetting
+                    id="ribbon"
+                    label="Show ribbon"
+                    description="A narrow bar at the left edge with buttons for common commands. They are also in the command palette."
+                    checked={settings.ribbonOpen}
+                    onChange={(ribbonOpen) => onChange({ ribbonOpen })}
+                  />
+                </>
               )}
-              <div className="setting">
-                <div>
-                  <label htmlFor="font-size">Text size</label>
-                  <p>Used while writing and reading.</p>
-                </div>
-                <input
-                  id="font-size"
-                  type="range"
-                  min="12"
-                  max="24"
-                  value={settings.fontSize}
-                  onChange={(event) =>
-                    onChange({ fontSize: Number(event.target.value) })
-                  }
+              {section === "Editor" && (
+                <>
+                  <SwitchSetting
+                    id="auto-save"
+                    label="Save automatically"
+                    description="Saves notes that already have a file shortly after you stop typing, like Obsidian. A file changed by another app is never overwritten."
+                    checked={settings.autoSave}
+                    onChange={(autoSave) => onChange({ autoSave })}
+                  />
+                  <SwitchSetting
+                    id="open-in-new-tab"
+                    label="Open files in a new tab"
+                    description="Opens files from your file manager in the current window. Turn off to open them in a new window instead."
+                    checked={settings.openInNewTab}
+                    onChange={(openInNewTab) => onChange({ openInNewTab })}
+                  />
+                </>
+              )}
+              {section === "Obsidian" && (
+                <VaultSettings
+                  found={foundVaults}
+                  added={settings.addedVaults}
+                  onAdd={onAddVault}
+                  onChange={(addedVaults) => onChange({ addedVaults })}
                 />
-                <output>{settings.fontSize} px</output>
-              </div>
-              <div className="setting">
-                <div>
-                  <label htmlFor="writing-width">Writing width</label>
-                  <p>Shorter lines are easier to read.</p>
-                </div>
-                <input
-                  id="writing-width"
-                  type="range"
-                  min="600"
-                  max="1100"
-                  step="20"
-                  value={settings.writingWidth}
-                  onChange={(event) =>
-                    onChange({ writingWidth: Number(event.target.value) })
-                  }
+              )}
+              {section === "Hotkeys" && (
+                <HotkeySettings
+                  commands={commands}
+                  changes={settings.hotkeys}
+                  onChange={(hotkeys) => onChange({ hotkeys })}
+                  onRecording={onRecording}
                 />
-                <output>{settings.writingWidth} px</output>
-              </div>
-              <div className="setting">
-                <div>
-                  <label htmlFor="ribbon">Show ribbon</label>
-                  <p>
-                    A narrow bar at the left edge with buttons for common
-                    commands. They are also in the command palette.
-                  </p>
-                </div>
-                <input
-                  id="ribbon"
-                  className="switch"
-                  type="checkbox"
-                  role="switch"
-                  checked={settings.ribbonOpen}
-                  onChange={(event) =>
-                    onChange({ ribbonOpen: event.target.checked })
-                  }
-                />
-              </div>
-            </>
-          )}
-          {section === "Editor" && (
-            <>
-              <div className="setting">
-                <div>
-                  <label htmlFor="auto-save">Save automatically</label>
-                  <p>
-                    Saves notes that already have a file shortly after you stop
-                    typing, like Obsidian. A file changed by another app is
-                    never overwritten.
-                  </p>
-                </div>
-                <input
-                  id="auto-save"
-                  className="switch"
-                  type="checkbox"
-                  role="switch"
-                  checked={settings.autoSave}
-                  onChange={(event) =>
-                    onChange({ autoSave: event.target.checked })
-                  }
-                />
-              </div>
-              <div className="setting">
-                <div>
-                  <label htmlFor="open-in-new-tab">
-                    Open files in a new tab
-                  </label>
-                  <p>
-                    Opens files from your file manager in the current window.
-                    Turn off to open them in a new window instead.
-                  </p>
-                </div>
-                <input
-                  id="open-in-new-tab"
-                  className="switch"
-                  type="checkbox"
-                  role="switch"
-                  checked={settings.openInNewTab}
-                  onChange={(event) =>
-                    onChange({ openInNewTab: event.target.checked })
-                  }
-                />
-              </div>
-            </>
-          )}
-          {section === "Obsidian" && (
-            <VaultSettings
-              found={foundVaults}
-              added={settings.addedVaults}
-              onAdd={onAddVault}
-              onChange={(addedVaults) => onChange({ addedVaults })}
-            />
-          )}
-          {/* Leaving this section also ends the recording of a hotkey. */}
-          {open && section === "Hotkeys" && (
-            <HotkeySettings
-              commands={commands}
-              changes={settings.hotkeys}
-              onChange={(hotkeys) => onChange({ hotkeys })}
-              onRecording={onRecording}
-            />
-          )}
-          {section === "About" && <About />}
-        </section>
-      </div>
-      <button
-        className="icon-button settings-close"
-        aria-label="Close settings"
-        onClick={onClose}
-      >
-        <Icon name="x" />
-      </button>
+              )}
+              {section === "About" && <About />}
+            </section>
+          </div>
+          <button
+            className="icon-button settings-close"
+            aria-label="Close settings"
+            onClick={onClose}
+          >
+            <Icon name="x" />
+          </button>
+        </>
+      )}
     </dialog>
   );
-}
+});

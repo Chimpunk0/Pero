@@ -1,7 +1,7 @@
 // Obsidian stores note properties in a small YAML block at the very top of a
 // file. Pero shows the common shapes nicely and never rewrites them.
 
-export interface Property {
+interface Property {
   name: string;
   values: string[];
   isList: boolean;

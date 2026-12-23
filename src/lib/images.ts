@@ -41,5 +41,6 @@ export async function loadImage(path: string): Promise<string | null> {
 
 /** Pictures may have been edited elsewhere, so forget them on refresh. */
 export function forgetImages() {
+  for (const address of cache.values()) URL.revokeObjectURL(address);
   cache.clear();
 }

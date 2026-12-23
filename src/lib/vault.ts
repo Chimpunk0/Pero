@@ -7,7 +7,7 @@ const byName = new Intl.Collator(undefined, {
   sensitivity: "base",
 }).compare;
 
-export interface FolderNode {
+interface FolderNode {
   name: string;
   /** Path below the vault folder. The top folder is "". */
   relative: string;

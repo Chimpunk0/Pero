@@ -46,12 +46,15 @@ import {
 import {
   chooseFolder,
   findVaultRoot,
+  glassAtStart,
   isTauri,
   listObsidianVaults,
   loadPreferences,
   openInObsidian,
   persistPreferences,
   revealInFinder,
+  setGlass,
+  setNativeTheme,
   syncNativeMenu,
   takeOpenedPaths,
   type NativeMenuState,
@@ -149,7 +152,7 @@ function App() {
   const panesRef = useRef(new Map<number, NotePaneHandle>());
   const folderClosedRef = useRef(false);
 
-  const { recentFiles, theme } = preferences;
+  const { recentFiles, theme, transparency } = preferences;
   const hotkeys = useMemo(
     () => hotkeysWith(preferences.hotkeys),
     [preferences.hotkeys],
@@ -365,6 +368,14 @@ function App() {
     document.documentElement.dataset.theme = isDark ? "dark" : "light";
     document.documentElement.style.colorScheme = isDark ? "dark" : "light";
   }, [isDark]);
+
+  useEffect(() => {
+    if (preferencesLoaded) void setNativeTheme(theme).catch(() => undefined);
+  }, [theme, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) void setGlass(transparency).catch(() => undefined);
+  }, [transparency, preferencesLoaded]);
 
   const activeIsDirty = isDirty(active);
   useEffect(() => {
@@ -1466,6 +1477,7 @@ function App() {
       <SettingsDialog
         open={settingsOpen}
         settings={preferences}
+        hasGlass={glassAtStart() !== null}
         commands={commands}
         foundVaults={foundVaults}
         onChange={setPreference}

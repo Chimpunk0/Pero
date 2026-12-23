@@ -7,6 +7,7 @@ import { VaultSettings } from "./VaultSettings";
 type Settings = Pick<
   Preferences,
   | "theme"
+  | "transparency"
   | "fontSize"
   | "writingWidth"
   | "autoSave"
@@ -27,6 +28,7 @@ const THEMES: [ThemePreference, "sun" | "moon" | "monitor", string][] = [
 export function SettingsDialog({
   open,
   settings,
+  hasGlass,
   commands,
   foundVaults,
   onChange,
@@ -36,6 +38,8 @@ export function SettingsDialog({
 }: {
   open: boolean;
   settings: Settings;
+  /** Whether this system can show frosted glass at all. */
+  hasGlass: boolean;
   commands: NamedCommand[];
   /** The vaults from Obsidian's own list. */
   foundVaults: KnownVault[];
@@ -106,6 +110,24 @@ export function SettingsDialog({
                   ))}
                 </div>
               </div>
+              {hasGlass && (
+                <div className="setting">
+                  <div>
+                    <label htmlFor="transparency">Transparent sidebars</label>
+                    <p>Lets the blurred background shine through.</p>
+                  </div>
+                  <input
+                    id="transparency"
+                    className="switch"
+                    type="checkbox"
+                    role="switch"
+                    checked={settings.transparency}
+                    onChange={(event) =>
+                      onChange({ transparency: event.target.checked })
+                    }
+                  />
+                </div>
+              )}
               <div className="setting">
                 <div>
                   <label htmlFor="font-size">Text size</label>

@@ -151,6 +151,8 @@ vi.mock("./lib/platform", async () => {
     listObsidianVaults: vi.fn(),
     takeOpenedPaths: vi.fn(),
     openInObsidian: vi.fn(),
+    glassAtStart: vi.fn(),
+    setGlass: vi.fn(),
   };
 });
 
@@ -203,6 +205,8 @@ beforeEach(() => {
   vi.mocked(platform.listObsidianVaults).mockResolvedValue([]);
   vi.mocked(platform.takeOpenedPaths).mockResolvedValue([]);
   vi.mocked(platform.openInObsidian).mockResolvedValue();
+  vi.mocked(platform.glassAtStart).mockReturnValue(null);
+  vi.mocked(platform.setGlass).mockResolvedValue();
   vi.mocked(platform.readTextFile).mockImplementation(async (path) =>
     documentAt(path),
   );
@@ -1305,6 +1309,34 @@ describe("the ribbon", () => {
         expect.objectContaining({ ribbonOpen: true }),
       ),
     );
+  });
+});
+
+describe("transparent sidebars", () => {
+  const openSettings = async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    return user;
+  };
+  const name = "Transparent sidebars";
+
+  it("can be turned off, and the choice is remembered", async () => {
+    vi.mocked(platform.glassAtStart).mockReturnValue(true);
+    await renderReady();
+    const user = await openSettings();
+    await user.click(screen.getByRole("switch", { name }));
+    expect(platform.setGlass).toHaveBeenLastCalledWith(false);
+    await waitFor(() =>
+      expect(platform.persistPreferences).toHaveBeenLastCalledWith(
+        expect.objectContaining({ transparency: false }),
+      ),
+    );
+  });
+
+  it("are not offered where the system has no glass", async () => {
+    await renderReady();
+    await openSettings();
+    expect(screen.queryByRole("switch", { name })).toBeNull();
   });
 });
 

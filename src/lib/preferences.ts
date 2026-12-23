@@ -8,6 +8,7 @@ import type { Hotkeys } from "./shortcuts";
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
+  transparency: true,
   viewMode: "live",
   recentFiles: [],
   fontSize: 16,
@@ -35,6 +36,10 @@ export function normalizePreferences(value: unknown): Preferences {
     theme: themes.includes(candidate.theme as ThemePreference)
       ? (candidate.theme as ThemePreference)
       : DEFAULT_PREFERENCES.theme,
+    transparency: validFlag(
+      candidate.transparency,
+      DEFAULT_PREFERENCES.transparency,
+    ),
     viewMode: modes.includes(candidate.viewMode as ViewMode)
       ? (candidate.viewMode as ViewMode)
       : DEFAULT_PREFERENCES.viewMode,

@@ -10,8 +10,10 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
+        "create": false,
         "title": "Pero",
         "width": 1180,
         "height": 760,
@@ -20,7 +22,7 @@
         "center": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 14, "y": 22 }
+        "trafficLightPosition": { "x": 14, "y": 18 }
       }
     ],
     "security": {

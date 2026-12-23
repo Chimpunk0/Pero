@@ -17,7 +17,9 @@ pub struct RecentFile {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
-    theme: String,
+    pub theme: String,
+    /// Frosted glass, on systems that have it.
+    pub transparency: bool,
     view_mode: String,
     pub recent_files: Vec<RecentFile>,
     font_size: u16,
@@ -42,6 +44,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: "system".into(),
+            transparency: true,
             view_mode: "live".into(),
             recent_files: Vec::new(),
             font_size: 16,
@@ -136,6 +139,7 @@ mod tests {
         assert_eq!(loaded.font_size, 16);
         assert_eq!(loaded.writing_width, 700);
         assert!(loaded.sidebar_open);
+        assert!(loaded.transparency);
         assert!(!loaded.auto_save);
         assert!(!loaded.ribbon_open);
         assert!(loaded.hotkeys.is_empty());

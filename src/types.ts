@@ -12,6 +12,8 @@ export interface RecentFile {
 
 export interface Preferences {
   theme: ThemePreference;
+  /** Frosted glass, on systems that have it. */
+  transparency: boolean;
   viewMode: ViewMode;
   recentFiles: RecentFile[];
   fontSize: number;

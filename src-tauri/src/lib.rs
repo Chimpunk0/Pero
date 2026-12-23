@@ -1,4 +1,5 @@
 mod document;
+mod glass;
 mod menu;
 mod opened;
 mod preferences;
@@ -6,7 +7,10 @@ mod recovery;
 mod vault;
 
 use std::path::PathBuf;
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
+use tauri::{
+    AppHandle, DragDropEvent, Emitter, Manager, State, Theme, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 fn preferences_path(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -143,6 +147,47 @@ fn sync_native_menu(
     menu::install(&app, &recent_files, &state).map_err(|error| error.to_string())
 }
 
+/// Turns the frosted glass on or off while Pero is running.
+#[tauri::command]
+fn show_glass(window: WebviewWindow, on: bool) -> Result<(), String> {
+    match window.try_state::<glass::Glass>() {
+        Some(glass) => glass.show(&window, on).map_err(|error| error.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// Opens the window described in `tauri.conf.json`. This happens here because
+/// only the running program can find out if the system offers frosted glass.
+fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Result<()> {
+    let glass = glass::Glass::find();
+    // What the interface reads: null without glass, or whether it is on.
+    let state = match &glass {
+        Some(_) => transparency.to_string(),
+        None => "null".into(),
+    };
+    let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+        // An opaque window is less work to draw, but it stays that way until
+        // it is closed. So this does not depend on the setting.
+        .transparent(glass.is_some())
+        // On Linux, the glass has to be prepared before the window is shown.
+        .visible(!(cfg!(target_os = "linux") && glass.is_some()))
+        // The glass is light or dark too, and should not follow the system
+        // when another theme was chosen.
+        .theme(match theme {
+            "light" => Some(Theme::Light),
+            "dark" => Some(Theme::Dark),
+            _ => None,
+        })
+        // Tells the interface about it before it draws anything.
+        .initialization_script(format!("window.__PERO_GLASS__ = {state};"))
+        .build()?;
+    if let Some(glass) = glass {
+        glass.prepare(&window, transparency)?;
+        app.manage(glass);
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -159,6 +204,7 @@ pub fn run() {
             )?;
             app.state::<opened::OpenedPaths>()
                 .add(opened::from_arguments(std::env::args().skip(1)));
+            open_window(app.handle(), &preferences.theme, preferences.transparency)?;
             Ok(())
         })
         .manage(opened::OpenedPaths::default())
@@ -178,6 +224,7 @@ pub fn run() {
             file_exists,
             load_preferences,
             save_preferences,
+            show_glass,
             sync_native_menu,
             load_recovery,
             save_recovery,

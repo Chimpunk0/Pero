@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { save } from "@tauri-apps/plugin-dialog";
-import { chooseSavePath, loadRecovery, persistRecovery } from "./platform";
+import {
+  chooseSavePath,
+  loadRecovery,
+  persistRecovery,
+  glassAtStart,
+  paintGlass,
+  setGlass,
+} from "./platform";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 
@@ -106,5 +113,44 @@ describe("browser recovery storage", () => {
     );
     await expect(loadRecovery()).rejects.toThrow("damaged");
     expect(localStorage.getItem("pero.recovery")).toContain("valuable text");
+  });
+});
+
+describe("frosted glass", () => {
+  afterEach(() => {
+    delete (window as Window & { __PERO_GLASS__?: unknown }).__PERO_GLASS__;
+    delete document.documentElement.dataset.glass;
+  });
+
+  const setUp = (glass: boolean | null) => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    Object.assign(window, {
+      __PERO_GLASS__: glass,
+      __TAURI_INTERNALS__: { invoke },
+    });
+    paintGlass(glassAtStart() === true);
+    return invoke;
+  };
+  const isPainted = () => document.documentElement.dataset.glass !== undefined;
+
+  it("stays away when the system has none", async () => {
+    const invoke = setUp(null);
+    await setGlass(true);
+    expect(isPainted()).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("turns off and on again, here and in the system", async () => {
+    const invoke = setUp(true);
+    expect(isPainted()).toBe(true);
+    // The setting is what the window started with, so nothing has to change.
+    await setGlass(true);
+    expect(invoke).not.toHaveBeenCalled();
+
+    for (const on of [false, true]) {
+      await setGlass(on);
+      expect(isPainted()).toBe(on);
+      expect(invoke.mock.lastCall?.slice(0, 2)).toEqual(["show_glass", { on }]);
+    }
   });
 });

@@ -371,3 +371,14 @@ The goal was 16 ms at 300 KB and 40 ms at 1 MB. Notes with text reach it easily.
 - The snapshots in `livePreview.test.ts` describe what Live mode shows. A difference there is either a bug or has to be intended.
 
 **Left for later, if ever needed:** remember the blocks while typing. The parser seems to reuse the parts of its tree that did not change, so the blocks found in each part could be kept with it (in a `WeakMap`). That is more complicated, and only helps notes with thousands of blocks.
+
+## A look of its own — experiment, December 2026
+
+Pero looks a lot like Obsidian. This experiment (branch `experiment/frosted-sidebar`) moves it towards a look of its own, inspired by the Codex app: the note is a solid sheet with rounded corners, lying on a sidebar of frosted glass.
+
+- Only the sidebar, the outline, and the ribbon are glass. Everything one reads or writes on stays solid.
+- The sheet is one surface from the tabs to the status bar. The tabs are flat cells along its top edge, and the first one fills its rounded corner.
+- The blur always comes from the system, never from CSS. The system does it on the graphics chip, and turns it off when the user asked for less transparency.
+- The tab bar is gray, and the open tab has the color of the page below it.
+- The glass can be turned off in the settings. The system then stops blurring, so nothing is drawn in vain.
+- Without a system blur, the surface below the sheet is a plain gray. See-through but sharp would be hard to read.

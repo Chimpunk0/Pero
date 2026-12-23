@@ -1,9 +1,11 @@
-/* The frame around a note: ribbon, sidebar, tabs, header and status bar. */
+/* The frame around a note: ribbon, sidebar, tabs, header and status bar.
+
+   The note is a sheet (.center) lying on a surface that shows on its left and
+   right. That surface is frosted glass where the system offers it. */
 
 .app-shell {
   height: 100%;
   display: flex;
-  background: var(--background);
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
@@ -24,22 +26,13 @@
   align-items: center;
   gap: 4px;
   padding-bottom: 10px;
-  background: var(--background-side);
+  background: var(--background-sidebar);
 }
 /* This corner belongs to the top bar. The ribbon only starts below it. */
 .ribbon-top {
-  flex: 0 0 var(--bar-height);
+  flex: 0 0 var(--top-bar-height);
   align-self: stretch;
   margin-bottom: 6px;
-  box-shadow: inset 0 -1px var(--border);
-}
-.ribbon::after {
-  content: "";
-  position: absolute;
-  top: var(--bar-height);
-  right: 0;
-  bottom: 0;
-  border-right: 1px solid var(--border);
 }
 
 /* Sidebar */
@@ -50,16 +43,14 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--background-side);
-  border-right: 1px solid var(--border);
+  background: var(--background-sidebar);
 }
 .sidebar-header {
-  flex: 0 0 var(--bar-height);
+  flex: 0 0 var(--top-bar-height);
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 8px;
-  box-shadow: inset 0 -1px var(--border);
 }
 /* Whatever comes first makes room for the window buttons of macOS. */
 .has-traffic-lights > .sidebar .sidebar-header,
@@ -69,6 +60,14 @@
 .has-traffic-lights > .ribbon + .sidebar .sidebar-header,
 .has-traffic-lights > .ribbon + .center .tab-bar {
   padding-left: 38px;
+}
+/* Next to the sidebar, the first tab fills the rounded corner of the sheet. */
+.sidebar + .center .tab-bar {
+  padding-left: 0;
+}
+.sidebar + .center .tab-list {
+  border-left: 0;
+  border-top-left-radius: var(--sheet-radius);
 }
 .resize-handle {
   position: absolute;
@@ -303,23 +302,37 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  background: var(--background);
+  box-shadow: var(--sheet-shadow);
+}
+/* Rounded where a sidebar is next to it. The other corners are the window's. */
+.center:not(:first-child) {
+  border-top-left-radius: var(--sheet-radius);
+  border-bottom-left-radius: var(--sheet-radius);
+}
+.center:has(+ .outline-pane) {
+  border-top-right-radius: var(--sheet-radius);
+  border-bottom-right-radius: var(--sheet-radius);
 }
 .tab-bar {
-  flex: 0 0 var(--bar-height);
+  flex: 0 0 var(--top-bar-height);
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  /* The rounded top corners of the sheet. */
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
   background: var(--background-side);
-  box-shadow: inset 0 -1px var(--border);
 }
 .tab-list {
   display: flex;
   align-self: stretch;
-  align-items: flex-end;
   flex: 0 1 auto;
   min-width: 0;
-  padding: 0 6px;
+  border-left: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -327,35 +340,22 @@
   display: none;
 }
 .tab {
-  position: relative;
   flex: 0 1 auto;
   width: 180px;
   min-width: 92px;
-  height: 34px;
   display: flex;
   align-items: center;
-  /* The space below puts the name on one line with the buttons beside it. */
-  padding: 0 4px 7px 12px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  padding: 0 4px 0 12px;
+  border-right: 1px solid var(--border);
   color: var(--text-muted);
 }
 .tab:not(.is-active):hover {
-  background: var(--hover);
+  color: var(--text-normal);
 }
+/* The open tab has the color of the page below it, the rest of the bar is gray. */
 .tab.is-active {
   color: var(--text-normal);
   background: var(--background);
-  border-color: var(--border);
-}
-/* A thin line between two tabs in the background. */
-.tab:not(.is-active) + .tab:not(.is-active)::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  height: 14px;
-  border-left: 1px solid var(--border-strong);
 }
 .tab-name {
   flex: 1 1 auto;
@@ -483,19 +483,27 @@
 }
 
 .status-bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
+  flex: none;
   display: flex;
+  align-items: center;
   gap: 14px;
-  padding: 5px 12px;
+  height: 30px;
+  padding: 0 16px;
   color: var(--text-muted);
-  background: var(--background-side);
-  border: 1px solid var(--border);
-  border-width: 1px 0 0 1px;
-  border-radius: 8px 0 0 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+.status-bar span {
+  flex: none;
+  white-space: nowrap;
+}
+.status-bar span:last-child {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-bar .save-status {
+  margin-right: auto;
 }
 .status-saving {
   color: var(--text-accent);
@@ -510,9 +518,8 @@
   flex: 0 0 240px;
   min-width: 0;
   overflow: auto;
-  padding: 12px 8px;
-  background: var(--background-side);
-  border-left: 1px solid var(--border);
+  padding: 8px;
+  background: var(--background-sidebar);
 }
 .outline button {
   display: block;

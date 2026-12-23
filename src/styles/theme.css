@@ -12,6 +12,7 @@
   --background: #ffffff;
   --background-alt: #fafafa;
   --background-side: #f6f6f6;
+  --background-sidebar: var(--background-side);
   --background-raised: #ffffff;
   --background-field: #ffffff;
   --border: #e0e0e0;
@@ -59,6 +60,13 @@
     0 0 0 1px rgb(0 0 0 / 5%), 0 3px 8px rgb(0 0 0 / 7%),
     0 14px 40px rgb(0 0 0 / 16%);
 
+  /* The note, as a sheet lying on the sidebars. */
+  --sheet-radius: 16px;
+  --sheet-shadow: 0 0 0 1px rgb(0 0 0 / 7%), 0 0 28px rgb(0 0 0 / 15%);
+
+  /* The tabs, and the top of the sidebars beside them. The window buttons of
+     macOS are centered in it by "trafficLightPosition" in tauri.conf.json. */
+  --top-bar-height: 32px;
   --bar-height: 40px;
   --page-padding: 40px;
   --radius: 5px;
@@ -117,6 +125,31 @@
   --shadow:
     0 0 0 1px rgb(255 255 255 / 5%), 0 3px 8px rgb(0 0 0 / 25%),
     0 16px 44px rgb(0 0 0 / 45%);
+  --sheet-shadow: 0 0 0 1px rgb(0 0 0 / 30%), 0 0 28px rgb(0 0 0 / 35%);
+}
+
+/* Frosted glass. The system blurs what is behind the window, and everything
+   from the page to the sidebars only has to let it through. Without this
+   attribute (see paintGlass in platform.ts) all surfaces stay solid. */
+:root[data-glass] {
+  --background-sidebar: transparent;
+  background: transparent;
+}
+/* macOS and Windows color their glass. On Linux it is only blurred, and needs
+   a color to keep the names readable in front of any wallpaper. */
+:root[data-glass="clear"] {
+  background: color-mix(in srgb, var(--background-side) 78%, transparent);
+}
+/* Gray text needs a bit more contrast on glass than on a plain surface. */
+[data-glass] :is(.sidebar, .ribbon, .outline-pane) {
+  --border: rgb(0 0 0 / 10%);
+  --text-muted: #474747;
+  --text-faint: #737373;
+}
+[data-glass][data-theme="dark"] :is(.sidebar, .ribbon, .outline-pane) {
+  --border: rgb(255 255 255 / 11%);
+  --text-muted: #c6c6c6;
+  --text-faint: #959595;
 }
 
 * {

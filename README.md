@@ -21,6 +21,7 @@ It is built with Tauri, Rust, React, and CodeMirror.
 - `[[Wikilinks]]`, aliases, and links to headings and blocks. Type `[[` for suggestions. Links to missing notes are dimmed and start a new, unsaved note.
 - Tags, properties, highlights, callouts, tasks, tables, math, and local pictures including `![[photo.png|300]]`.
 - System, light, and dark themes, plus text size and writing width.
+- Sidebars of frosted glass, made by the system itself (see [Frosted glass](#frosted-glass)).
 
 **Text and code**
 
@@ -138,6 +139,7 @@ Rust (`src-tauri/src/`) does everything that touches the disk:
 - `vault.rs` — lists and searches a folder, and finds Obsidian vaults. Read-only.
 - `opened.rs` — files that Finder or a drop hands to the app.
 - `preferences.rs` and `recovery.rs` — settings, the last session, and recovery drafts.
+- `glass.rs` — asks the system for the frosted glass behind the sidebar.
 - `menu.rs` — the native menu bar. `lib.rs` connects all of this to the window.
 
 TypeScript (`src/`) draws the window:
@@ -164,6 +166,22 @@ Notes are saved with `⌘S`. Settings → Editor → _Save automatically_ also s
 Unsaved text is copied to `recovery.json` in Tauri's application configuration directory after 350 ms without edits, and when the window loses focus. This is a local, unencrypted recovery copy, separate from your Markdown files. At the next launch, Restore opens every draft in its own tab; Discard deletes only the recovery copy. Drafts are cleared after saving or explicitly discarding changes. A crash can still lose edits made since the last completed snapshot. If the file is damaged, it is kept for manual recovery and new recovery writes are disabled for that session.
 
 Pero checks the visible note on window focus and every five seconds. A note without unsaved edits simply follows the file, so Obsidian and Pero can show the same note side by side. With unsaved edits, Pero asks: Reload asks once more before discarding them, and Keep My Changes retains your text and directs Save to Save As. Rust compares the file with the version you opened before every save and refuses to overwrite anything newer.
+
+## Frosted glass
+
+The sidebar and the outline show a blurred picture of what is behind the window. Pero does not calculate this blur. It asks the system for it, and only leaves them see-through:
+
+| System                                        | What makes the glass                   |
+| :-------------------------------------------- | :------------------------------------- |
+| macOS                                         | The sidebar material, like in Finder   |
+| Windows 11 22H2 or newer                      | Acrylic                                |
+| KDE Plasma 6.7 and GNOME 51 or newer, Wayland | The `ext-background-effect-v1` request |
+| Older KDE Plasma, Wayland                     | KDE's own `org_kde_kwin_blur` request  |
+| Everything else                               | No glass: plain gray sidebars          |
+
+To turn it off, use _Transparent sidebars_ under Settings → Appearance. The switch is only there when the system has glass. On a Mac, _Reduce transparency_ in the accessibility settings of macOS turns it off too.
+
+On a Mac, a see-through window needs a function that Apple has not made public (`macOSPrivateApi` in `tauri.conf.json`). That is fine for an app you share yourself, but the Mac App Store does not accept it.
 
 ## Tables
 

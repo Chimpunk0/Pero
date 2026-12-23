@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
   KnownVault,
   TextDocument,
@@ -8,6 +9,7 @@ import type {
   Preferences,
   RecoveryDraft,
   SearchHit,
+  ThemePreference,
   Vault,
 } from "../types";
 import { baseName, hasEnding, isMarkdownName, joinPath } from "./paths";
@@ -18,6 +20,35 @@ let preferenceWriteQueue: Promise<void> = Promise.resolve();
 
 export function isTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
+}
+
+const isLinux = /Linux/.test(navigator.platform);
+
+/** Whether frosted glass was on at the start. Null when the system has none. */
+export function glassAtStart(): boolean | null {
+  const glass = "__PERO_GLASS__" in window ? window.__PERO_GLASS__ : null;
+  return typeof glass === "boolean" ? glass : null;
+}
+
+/** Lets the sidebar be see-through, or paints it in its plain color. */
+export function paintGlass(on: boolean): void {
+  if (on) document.documentElement.dataset.glass = isLinux ? "clear" : "tinted";
+  else delete document.documentElement.dataset.glass;
+}
+
+/** Turns the glass on or off, both here and in the system. */
+export async function setGlass(on: boolean): Promise<void> {
+  const isOn = document.documentElement.dataset.glass !== undefined;
+  if (glassAtStart() === null || on === isOn) return;
+  paintGlass(on);
+  await invoke("show_glass", { on });
+}
+
+/** The glass belongs to the system, so the system has to know the theme. */
+export async function setNativeTheme(theme: ThemePreference): Promise<void> {
+  // The glass on Linux has no color of its own.
+  if (isTauri() && !isLinux)
+    await getCurrentWindow().setTheme(theme === "system" ? null : theme);
 }
 
 export async function loadPreferences(): Promise<Preferences> {

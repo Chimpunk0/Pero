@@ -159,14 +159,18 @@ pub enum Access {
 }
 
 fn temporary_file(folder: &Path, access: Access) -> std::io::Result<NamedTempFile> {
-    let mut builder = tempfile::Builder::new();
     #[cfg(unix)]
     if access == Access::Normal {
         use std::os::unix::fs::PermissionsExt;
         // The system removes what the user's own settings do not allow.
-        builder.permissions(fs::Permissions::from_mode(0o666));
+        return tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o666))
+            .tempfile_in(folder);
     }
-    builder.tempfile_in(folder)
+    // On Windows, the folder decides who may read a new file.
+    #[cfg(not(unix))]
+    let _ = access;
+    tempfile::Builder::new().tempfile_in(folder)
 }
 
 /// Writes to a temporary file first, so a crash never leaves half a file.

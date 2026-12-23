@@ -34,6 +34,9 @@ const native = vi.hoisted(() => ({
   listeners: new Map<string, (event: { payload: unknown }) => void>(),
   close: vi.fn().mockResolvedValue(undefined),
   destroy: vi.fn().mockResolvedValue(undefined),
+  minimize: vi.fn().mockResolvedValue(undefined),
+  onResized: null as null | (() => void),
+  maximized: false,
 }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name, handler) => {
@@ -46,6 +49,16 @@ vi.mock("@tauri-apps/api/window", () => ({
     setTitle: vi.fn().mockResolvedValue(undefined),
     close: native.close,
     destroy: native.destroy,
+    minimize: native.minimize,
+    toggleMaximize: async () => {
+      native.maximized = !native.maximized;
+      native.onResized?.();
+    },
+    isMaximized: async () => native.maximized,
+    onResized: async (handler: () => void) => {
+      native.onResized = handler;
+      return () => (native.onResized = null);
+    },
     onCloseRequested: vi.fn((handler) => {
       // Like Tauri, close the window unless the handler prevents it.
       native.onClose = async (event) => {
@@ -135,6 +148,7 @@ vi.mock("./lib/platform", async () => {
   return {
     ...actual,
     isTauri: vi.fn(() => false),
+    hasBareWindow: vi.fn(() => false),
     syncNativeMenu: vi.fn().mockResolvedValue(undefined),
     loadPreferences: vi.fn(),
     loadRecovery: vi.fn(),
@@ -152,6 +166,7 @@ vi.mock("./lib/platform", async () => {
     takeOpenedPaths: vi.fn(),
     openInObsidian: vi.fn(),
     glassAtStart: vi.fn(),
+    appVersion: vi.fn().mockResolvedValue("1.2.3"),
     setGlass: vi.fn(),
   };
 });
@@ -193,7 +208,9 @@ beforeEach(() => {
   native.close.mockResolvedValue(undefined);
   native.destroy.mockResolvedValue(undefined);
   disk = {};
+  native.maximized = false;
   vi.mocked(platform.isTauri).mockReturnValue(false);
+  vi.mocked(platform.hasBareWindow).mockReturnValue(false);
   vi.mocked(platform.loadRecovery).mockResolvedValue([]);
   vi.mocked(platform.persistRecovery).mockResolvedValue();
   vi.mocked(platform.loadPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
@@ -536,6 +553,13 @@ describe("editor controls", () => {
   });
 });
 
+it("shows the version in the settings", async () => {
+  await renderReady();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("tab", { name: "About" }));
+  expect(await screen.findByText("Version 1.2.3")).toBeTruthy();
+});
+
 describe("native menu", () => {
   it("closes Settings before handling native Quit", async () => {
     vi.mocked(platform.isTauri).mockReturnValue(true);
@@ -589,6 +613,50 @@ describe("native menu", () => {
       expect(app + FORMATS.map((format) => `id: "${format}"`)).toContain(
         `id: "${id}"`,
       );
+  });
+});
+
+describe("a window without title bar and menu bar", () => {
+  const button = (name: string) => screen.getByRole("button", { name });
+  beforeEach(() => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    vi.mocked(platform.hasBareWindow).mockReturnValue(true);
+  });
+
+  it("has its own window buttons", async () => {
+    await renderReady();
+    fireEvent.click(button("Minimize"));
+    expect(native.minimize).toHaveBeenCalledOnce();
+    fireEvent.click(button("Maximize"));
+    await waitFor(() => expect(button("Restore")).toBeVisible());
+    fireEvent.click(button("Close"));
+    expect(native.close).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the buttons to the system elsewhere", async () => {
+    vi.mocked(platform.hasBareWindow).mockReturnValue(false);
+    await renderReady();
+    expect(screen.queryByRole("button", { name: "Minimize" })).toBeNull();
+    press("q");
+    expect(native.close).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["q", {}],
+    ["W", { shiftKey: true }],
+  ])("closes with the hotkey of the missing menu: %s", async (key, more) => {
+    await renderReady();
+    press(key, more);
+    expect(native.close).toHaveBeenCalledOnce();
+  });
+
+  it("offers the other commands in the menu with the three dots", async () => {
+    await renderReady();
+    fireEvent.click(button("More actions"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /command palette/i }));
+    expect(
+      screen.getByRole("dialog", { name: "Command palette" }),
+    ).toBeTruthy();
   });
 });
 

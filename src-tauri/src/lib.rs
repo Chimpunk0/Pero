@@ -156,6 +156,20 @@ fn show_glass(window: WebviewWindow, on: bool) -> Result<(), String> {
     }
 }
 
+/// Replaces the title bar with an invisible one. The interface draws its own
+/// window buttons. A window without "decorations" would be simpler, but it
+/// also loses its shadow and the edges for changing its size.
+#[cfg(target_os = "linux")]
+fn remove_title_bar(window: &WebviewWindow) -> tauri::Result<()> {
+    use gtk::prelude::*;
+
+    let nothing = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    // Otherwise it appears together with the window.
+    nothing.set_no_show_all(true);
+    window.gtk_window()?.set_titlebar(Some(&nothing));
+    Ok(())
+}
+
 /// Opens the window described in `tauri.conf.json`. This happens here because
 /// only the running program can find out if the system offers frosted glass.
 fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Result<()> {
@@ -169,8 +183,8 @@ fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Resul
         // An opaque window is less work to draw, but it stays that way until
         // it is closed. So this does not depend on the setting.
         .transparent(glass.is_some())
-        // On Linux, the glass has to be prepared before the window is shown.
-        .visible(!(cfg!(target_os = "linux") && glass.is_some()))
+        // On Linux, the window needs some changes before it is shown.
+        .visible(!cfg!(target_os = "linux"))
         // The glass is light or dark too, and should not follow the system
         // when another theme was chosen.
         .theme(match theme {
@@ -181,10 +195,14 @@ fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Resul
         // Tells the interface about it before it draws anything.
         .initialization_script(format!("window.__PERO_GLASS__ = {state};"))
         .build()?;
+    #[cfg(target_os = "linux")]
+    remove_title_bar(&window)?;
     if let Some(glass) = glass {
         glass.prepare(&window, transparency)?;
         app.manage(glass);
     }
+    #[cfg(target_os = "linux")]
+    window.show()?;
     Ok(())
 }
 

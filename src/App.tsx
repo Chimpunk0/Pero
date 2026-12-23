@@ -21,6 +21,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { StartPane } from "./components/StartPane";
 import { TabBar } from "./components/TabBar";
 import { UnsavedDialog } from "./components/UnsavedDialog";
+import { WindowButtons } from "./components/WindowButtons";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useDocuments } from "./hooks/useDocuments";
 import { useDraftWriting, useRecovery } from "./hooks/useRecovery";
@@ -47,6 +48,7 @@ import {
   chooseFolder,
   findVaultRoot,
   glassAtStart,
+  hasBareWindow,
   isTauri,
   listObsidianVaults,
   loadPreferences,
@@ -71,6 +73,7 @@ import {
   FORMATS,
   hotkeysWith,
   isMac,
+  windowCommandFor,
   type CommandId,
   type FormatId,
 } from "./lib/shortcuts";
@@ -795,6 +798,12 @@ function App() {
       available: active.path !== null,
     },
     {
+      id: "clear-recent",
+      name: "Clear recent notes",
+      run: () => setPreference({ recentFiles: [] }),
+      available: recentFiles.length > 0,
+    },
+    {
       id: "settings",
       name: "Open settings",
       run: () => setSettingsOpen(true),
@@ -812,8 +821,7 @@ function App() {
     setMenu(null);
     if (id !== "settings") setSettingsOpen(false);
     if (id !== "switcher" && id !== "palette") setPalette(null);
-    if (id === "clear-recent") setPreference({ recentFiles: [] });
-    else if (id.startsWith("recent:"))
+    if (id.startsWith("recent:"))
       void visit(id.slice("recent:".length), { newTab: true });
     else if (id === "close" || id === "quit")
       attempt(getCurrentWindow().close());
@@ -837,7 +845,9 @@ function App() {
   useEffect(() => {
     if (recordingHotkey) return;
     const press = (event: KeyboardEvent) => {
-      const command = commandFor(event, hotkeys);
+      const command =
+        commandFor(event, hotkeys) ??
+        (hasBareWindow() ? windowCommandFor(event) : null);
       if (!command) return;
       event.preventDefault();
       event.stopPropagation();
@@ -927,6 +937,14 @@ function App() {
             ? [menuEntry("open-in-obsidian", "external-link")]
             : []),
           menuEntry("reveal", "folder-open"),
+          // Without a menu bar, the mouse needs another way to everything else.
+          ...(hasBareWindow()
+            ? [
+                "separator" as const,
+                menuEntry("open", "file-input"),
+                menuEntry("palette", "terminal"),
+              ]
+            : []),
         ],
       }),
     );
@@ -1135,7 +1153,7 @@ function App() {
 
   return (
     <main
-      className={`app-shell${isTauri() && isMac ? " has-traffic-lights" : ""}`}
+      className={`app-shell${isTauri() && isMac ? " has-traffic-lights" : ""}${hasBareWindow() ? " has-window-buttons" : ""}`}
       aria-busy={documents.busy}
       style={
         {
@@ -1427,6 +1445,9 @@ function App() {
 
       {preferences.outlineOpen && (
         <aside className="outline-pane" aria-label="Outline" inert={covered}>
+          <header className="outline-header" data-tauri-drag-region="deep">
+            <h2>Outline</h2>
+          </header>
           <Outline
             headings={headings}
             onSelect={({ line }) =>
@@ -1435,6 +1456,8 @@ function App() {
           />
         </aside>
       )}
+
+      {hasBareWindow() && <WindowButtons onError={setError} />}
 
       {palette && (
         <Palette

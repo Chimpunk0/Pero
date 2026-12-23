@@ -35,6 +35,7 @@ export type CommandId =
   | "toggle-outline"
   | "toggle-ribbon"
   | "settings"
+  | "clear-recent"
   | "reveal"
   | "open-in-obsidian"
   | FormatId
@@ -136,6 +137,13 @@ export function commandUsing(
     ([, used]) => used && comparable(used) === hotkey,
   );
   return entry ? (entry[0] as CommandId) : null;
+}
+
+/** These two are fixed. Where there is a menu bar, it takes care of them. */
+export function windowCommandFor(event: KeyboardEvent): string | null {
+  const pressed = hotkeyFrom(event);
+  if (pressed === "Mod+Q") return "quit";
+  return pressed === "Mod+Shift+W" ? "close" : null;
 }
 
 // The system or the text field itself needs these.

@@ -58,7 +58,7 @@ Pero only reads your folders. The single thing it writes is the file you save. R
 | Sidebar / outline            | `⌥⌘S` / `⌥⌘O`       |
 | Bold, italic, link, checkbox | `⌘B` `⌘I` `⌘K` `⌘L` |
 
-The full list is in Settings → Hotkeys, where almost all of them can be changed: press a hotkey, then the new keys. On Windows and Linux, use Ctrl instead of ⌘. The menu bar contains the most common commands too.
+The full list is in Settings → Hotkeys, where almost all of them can be changed: press a hotkey, then the new keys. On Windows and Linux, use Ctrl instead of ⌘. The menu bar contains the most common commands too. On Linux, Pero has no menu bar: every command is in the command palette (Ctrl+P), and the most common ones are in the menu with the three dots.
 
 A click on a link opens the note, and `⌘`-click opens it in a new tab. While a link shows its Markdown, a plain click only moves the cursor. Tags in Live always need `⌘`-click.
 
@@ -140,13 +140,14 @@ Rust (`src-tauri/src/`) does everything that touches the disk:
 - `opened.rs` — files that Finder or a drop hands to the app.
 - `preferences.rs` and `recovery.rs` — settings, the last session, and recovery drafts.
 - `glass.rs` — asks the system for the frosted glass behind the sidebar.
-- `menu.rs` — the native menu bar. `lib.rs` connects all of this to the window.
+- `menu.rs` — the native menu bar of macOS and Windows. `lib.rs` connects all of this to the window, and removes the title bar on Linux.
 
 TypeScript (`src/`) draws the window:
 
 - `App.tsx` — connects the parts below and defines the commands.
 - `hooks/useDocuments.ts` — every open note: opening, saving, closing, and outside changes. Read this first to see how text is kept safe.
 - `hooks/useVault.ts`, `hooks/useRecovery.ts` — the open folder and the recovery drafts.
+- `components/WindowButtons.tsx` — minimize, maximize, and close on Linux, where the window has no title bar.
 - `components/MarkdownEditor.tsx` — the editor, made with CodeMirror.
 - `components/livePreview.ts` — Live mode. It has two parts: `liveBlocks.ts` draws tables, pictures, and other blocks in the whole note, and `liveInline.ts` formats the text on the screen. `liveWidgets.ts` contains what they draw.
 - `lib/languages.ts` — picks the syntax highlighting for a file. Each language is loaded only when it is needed.

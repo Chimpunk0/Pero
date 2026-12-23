@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KnownVault, Preferences, ThemePreference } from "../types";
+import { About } from "./About";
 import { HotkeySettings, type NamedCommand } from "./HotkeySettings";
 import { Icon } from "./Icon";
 import { VaultSettings } from "./VaultSettings";
@@ -16,7 +17,13 @@ type Settings = Pick<
   | "addedVaults"
 >;
 
-const SECTIONS = ["Appearance", "Editor", "Obsidian", "Hotkeys"] as const;
+const SECTIONS = [
+  "Appearance",
+  "Editor",
+  "Obsidian",
+  "Hotkeys",
+  "About",
+] as const;
 type Section = (typeof SECTIONS)[number];
 
 const THEMES: [ThemePreference, "sun" | "moon" | "monitor", string][] = [
@@ -168,7 +175,7 @@ export function SettingsDialog({
                   <label htmlFor="ribbon">Show ribbon</label>
                   <p>
                     A narrow bar at the left edge with buttons for common
-                    commands. They are also in the menu bar.
+                    commands. They are also in the command palette.
                   </p>
                 </div>
                 <input
@@ -223,6 +230,7 @@ export function SettingsDialog({
               onRecording={onRecording}
             />
           )}
+          {section === "About" && <About />}
         </section>
       </div>
       <button

@@ -381,4 +381,5 @@ Pero looks a lot like Obsidian. This experiment (branch `experiment/frosted-side
 - The blur always comes from the system, never from CSS. The system does it on the graphics chip, and turns it off when the user asked for less transparency.
 - The tab bar is gray, and the open tab has the color of the page below it.
 - The glass can be turned off in the settings. The system then stops blurring, so nothing is drawn in vain.
+- On Linux, the window has no title bar and no menu bar. Pero draws the window buttons in the top right corner, and the empty parts of the top bar move the window. GTK still draws the shadow and lets the edges change the size. Commands that were only in the menu bar are now in the command palette.
 - Without a system blur, the surface below the sheet is a plain gray. See-through but sharp would be hard to read.

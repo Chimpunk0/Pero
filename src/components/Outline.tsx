@@ -11,7 +11,6 @@ export function Outline({
   const top = Math.min(...headings.map((heading) => heading.level));
   return (
     <nav className="outline" aria-label="Outline">
-      <h2 className="pane-title">Outline</h2>
       {headings.length === 0 && (
         <p className="pane-empty">Headings in this note appear here.</p>
       )}

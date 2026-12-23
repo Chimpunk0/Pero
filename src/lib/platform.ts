@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -23,6 +24,16 @@ export function isTauri(): boolean {
 }
 
 const isLinux = /Linux/.test(navigator.platform);
+
+/** On Linux, Pero has no title bar and no menu bar, only its own buttons. */
+export function hasBareWindow(): boolean {
+  return isTauri() && isLinux;
+}
+
+/** The version in `tauri.conf.json`. The browser preview has none. */
+export async function appVersion(): Promise<string | null> {
+  return isTauri() ? getVersion() : null;
+}
 
 /** Whether frosted glass was on at the start. Null when the system has none. */
 export function glassAtStart(): boolean | null {

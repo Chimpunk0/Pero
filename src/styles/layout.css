@@ -61,6 +61,24 @@
 .has-traffic-lights > .ribbon + .center .tab-bar {
   padding-left: 38px;
 }
+/* On Linux, Pero draws the window buttons, above whatever is in the corner. */
+.window-buttons {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  right: 8px;
+  height: var(--top-bar-height);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.has-window-buttons > .center:not(:has(+ .outline-pane)) .tab-bar {
+  padding-right: 108px;
+}
+/* Leaves a place to drag the window, even with many tabs. */
+.has-window-buttons .tab-bar .spacer {
+  min-width: 40px;
+}
 /* Next to the sidebar, the first tab fills the rounded corner of the sheet. */
 .sidebar + .center .tab-bar {
   padding-left: 0;
@@ -90,13 +108,6 @@
   justify-content: center;
   gap: 4px;
   padding: 6px 8px;
-}
-.pane-title {
-  margin: 0;
-  padding: 0 12px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
 }
 .pane-empty {
   margin: 0;
@@ -517,9 +528,27 @@
 .outline-pane {
   flex: 0 0 240px;
   min-width: 0;
-  overflow: auto;
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
   background: var(--background-sidebar);
+}
+.outline-header {
+  flex: 0 0 var(--top-bar-height);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+}
+.outline-header h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.outline {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 8px;
 }
 .outline button {
   display: block;

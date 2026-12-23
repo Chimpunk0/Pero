@@ -111,6 +111,11 @@ pub fn install(
     recent_files: &[RecentFile],
     state: &MenuState,
 ) -> tauri::Result<()> {
+    // On Linux, a menu bar would sit inside the window, on top of the sidebar.
+    // The interface offers the same commands there.
+    if cfg!(target_os = "linux") {
+        return Ok(());
+    }
     let item = |id: &str, label: &str| entry(app, state, id, label);
     let check = |id: &str, label: &str, checked: bool| check_entry(app, state, id, label, checked);
     let separator = || PredefinedMenuItem::separator(app);

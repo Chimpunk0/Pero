@@ -59,8 +59,9 @@ struct Inner {
     queue: QueueHandle<Answers>,
     compositor: WlCompositor,
     manager: Manager,
-    /// True on KDE, which can draw the title bar and the shadow by itself.
-    system_title_bar: bool,
+    /// True on KDE. It measures from the edge of the window, and all others
+    /// from the edge of the shadow around it.
+    ignores_shadow: bool,
     /// Whether the user wants glass.
     on: AtomicBool,
     blur: Mutex<Option<Blur>>,
@@ -74,11 +75,12 @@ impl Glass {
         }
         // SAFETY: The check above makes sure this is a Wayland display. GTK
         // keeps the connection open until the program ends.
-        let (backend, system_title_bar) = unsafe {
+        let (backend, ignores_shadow) = unsafe {
             let display = display.as_ptr() as *mut gdk_wayland_sys::GdkWaylandDisplay;
             let connection = gdk_wayland_sys::gdk_wayland_display_get_wl_display(display);
             (
                 Backend::from_foreign_display(connection.cast()),
+                // Only KDE offers to draw title bars for its programs.
                 gdk_wayland_sys::gdk_wayland_display_prefers_ssd(display) != 0,
             )
         };
@@ -102,22 +104,16 @@ impl Glass {
             queue,
             compositor,
             manager,
-            system_title_bar,
+            ignores_shadow,
             on: AtomicBool::new(false),
             blur: Mutex::new(None),
         })))
     }
 
-    /// Shows a new window, with or without glass. It has to be hidden until
-    /// then: GTK cannot change the title bar of a visible one.
+    /// Gets a new window ready, with or without glass. It has to be hidden
+    /// until then, to notice when it is shown.
     pub fn prepare(&self, window: &tauri::WebviewWindow, on: bool) -> tauri::Result<()> {
         self.0.on.store(on, Ordering::Relaxed);
-        // KDE measures the area from the edge of the window, but the standard
-        // from the edge of its shadow. Without a shadow of our own, both agree.
-        if self.0.system_title_bar {
-            window.gtk_window()?.set_titlebar(gtk::Widget::NONE);
-        }
-        keep_menu_solid();
         let glass = self.clone();
         window.with_webview(move |webview| {
             let page = webview.inner();
@@ -138,8 +134,7 @@ impl Glass {
                 glass.0.renew(&page);
                 gtk::glib::Propagation::Proceed
             });
-        })?;
-        window.show()
+        })
     }
 
     /// Turns the glass of the window on or off.
@@ -189,8 +184,13 @@ impl Inner {
 
     fn set_area(&self, blur: &Blur, page: &impl IsA<gtk::Widget>) {
         let area = page.allocation();
+        // The page fills the window, so it starts where the shadow ends.
+        let (x, y) = match self.ignores_shadow {
+            true => (0, 0),
+            false => (area.x(), area.y()),
+        };
         let region = self.compositor.create_region(&self.queue, ());
-        region.add(area.x(), area.y(), area.width(), area.height());
+        region.add(x, y, area.width(), area.height());
         match blur {
             Blur::Standard(blur) => blur.set_blur_region(Some(&region)),
             Blur::Kde(blur) => {
@@ -222,16 +222,6 @@ impl Inner {
             let id = ObjectId::from_ptr(WlSurface::interface(), surface.cast()).ok()?;
             WlSurface::from_id(&self.connection, id).ok()
         }
-    }
-}
-
-/// In a see-through window, the menu bar has no background unless it gets one.
-fn keep_menu_solid() {
-    let style = gtk::CssProvider::new();
-    let loaded = style.load_from_data(b"menubar { background-color: @theme_bg_color; }");
-    if let (Ok(()), Some(screen)) = (loaded, gdk::Screen::default()) {
-        let priority = gtk::STYLE_PROVIDER_PRIORITY_APPLICATION;
-        gtk::StyleContext::add_provider_for_screen(&screen, &style, priority);
     }
 }
 

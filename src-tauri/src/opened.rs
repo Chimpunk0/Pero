@@ -78,6 +78,17 @@ impl OpenedPaths {
             .extend(paths);
     }
 
+    /// Returns the waiting paths for `label` without removing them.
+    pub fn paths_for(&self, label: &str) -> Vec<PathBuf> {
+        self.0
+            .lock()
+            .unwrap()
+            .paths
+            .get(label)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Returns the waiting paths for `label` and empties its list, so each is
     /// opened once.
     pub fn take_for(&self, label: &str) -> Vec<OpenedPath> {
@@ -155,6 +166,10 @@ mod tests {
         std::fs::write(&note, "").unwrap();
         let opened = OpenedPaths::default();
         opened.add_for("main", [note.clone(), folder.path().to_path_buf()]);
+        assert_eq!(
+            opened.paths_for("main"),
+            [note.clone(), folder.path().to_path_buf()]
+        );
         assert!(opened.take_for("window-1").is_empty());
         let taken = opened.take_for("main");
         assert_eq!(taken[0].path, note.to_string_lossy());

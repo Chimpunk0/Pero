@@ -16,7 +16,7 @@ use std::{
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use windows::{
     hand_over_to, handle_external_paths, next_window_label, open_window, preferences_path,
-    target_window, OpenPreference, WindowCounter,
+    target_window, AppReady, OpenPreference, WindowCounter,
 };
 
 #[tauri::command]
@@ -278,11 +278,18 @@ pub fn run() {
                 .path()
                 .app_config_dir()
                 .map_err(|error| format!("Could not locate the preferences folder: {error}"))?;
+            let mut args: Vec<String> = std::env::args().skip(1).collect();
+            args.extend(
+                app.state::<opened::OpenedPaths>()
+                    .paths_for("main")
+                    .into_iter()
+                    .map(|path| path.to_string_lossy().into_owned()),
+            );
             let launch = single_instance::LaunchMessage {
                 cwd: std::env::current_dir()
                     .map(|path| path.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-                args: std::env::args().skip(1).collect(),
+                args,
             };
             let handle = app.handle().clone();
             match single_instance::start(&config_dir, &launch, move |incoming| {
@@ -326,12 +333,14 @@ pub fn run() {
                 &preferences.theme,
                 preferences.transparency,
             )?;
+            app.state::<AppReady>().0.store(true, Ordering::Release);
             Ok(())
         })
         .manage(opened::OpenedPaths::default())
         .manage(recovery::RecoveryStore::default())
         .manage(OpenPreference::default())
         .manage(WindowCounter::default())
+        .manage(AppReady::default())
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
                 hand_over_to(window.app_handle(), window.label(), paths.clone());

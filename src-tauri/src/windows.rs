@@ -20,6 +20,14 @@ impl Default for OpenPreference {
     }
 }
 
+/// Marks whether `setup()` has finished creating the initial `main` window.
+///
+/// On macOS, double-clicking a file when Pero is closed fires
+/// `RunEvent::Opened` before `setup()` runs. Until this flag is set, external
+/// paths are only queued for `main` instead of opening a window early.
+#[derive(Default)]
+pub struct AppReady(pub AtomicBool);
+
 /// Gives every secondary window a unique label: `window-1`, `window-2`, ...
 pub struct WindowCounter(AtomicU64);
 
@@ -76,36 +84,94 @@ pub fn hand_over_to(app: &AppHandle, label: &str, paths: Vec<PathBuf>) {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum ExternalRoute {
+    /// Startup has not finished creating `main` yet; queue paths for `main`.
+    WaitForStartup,
+    /// No paths were passed and a window is already open; focus it.
+    FocusExisting,
+    /// No window is open; create `main` (with any waiting paths).
+    OpenMain,
+    /// A window is open and the user wants new files in a tab.
+    ReuseExisting,
+    /// A window is open and the user wants new files in a new window.
+    OpenNewWindow,
+}
+
+fn route_external_paths(
+    ready: bool,
+    has_paths: bool,
+    open_in_new_tab: bool,
+    has_windows: bool,
+) -> ExternalRoute {
+    if !ready {
+        return ExternalRoute::WaitForStartup;
+    }
+    if !has_paths {
+        return if has_windows {
+            ExternalRoute::FocusExisting
+        } else {
+            ExternalRoute::OpenMain
+        };
+    }
+    if open_in_new_tab && has_windows {
+        ExternalRoute::ReuseExisting
+    } else if has_windows {
+        ExternalRoute::OpenNewWindow
+    } else {
+        ExternalRoute::OpenMain
+    }
+}
+
 /// Routes files opened from outside Pero (file manager, CLI, macOS Finder)
 /// either to a new tab in the active window or to a brand new window.
 pub fn handle_external_paths(app: &AppHandle, paths: Vec<PathBuf>) {
-    if paths.is_empty() {
-        if let Some(window) = target_window(app) {
-            focus_window(&window);
-        } else if let Ok(path) = preferences_path(app) {
-            let prefs = preferences::load(&path);
+    let ready = app.state::<AppReady>().0.load(Ordering::Acquire);
+    let open_in_new_tab = app.state::<OpenPreference>().0.load(Ordering::Relaxed);
+    let existing = ready.then(|| target_window(app)).flatten();
+
+    match route_external_paths(
+        ready,
+        !paths.is_empty(),
+        open_in_new_tab,
+        existing.is_some(),
+    ) {
+        ExternalRoute::WaitForStartup => {
+            // On macOS, opening a file from Finder while Pero is closed fires
+            // `RunEvent::Opened` before `setup()` creates `main`. Keep the
+            // paths queued so `setup()` opens them in `main` instead of
+            // creating `main` twice and crashing.
+            hand_over_to(app, "main", paths);
+        }
+        ExternalRoute::FocusExisting => {
+            if let Some(window) = existing {
+                focus_window(&window);
+            }
+        }
+        ExternalRoute::ReuseExisting => {
+            if let Some(window) = existing {
+                hand_over_to(app, window.label(), paths);
+                focus_window(&window);
+            }
+        }
+        ExternalRoute::OpenMain => {
+            if !paths.is_empty() {
+                app.state::<opened::OpenedPaths>().add_for("main", paths);
+            }
+            let prefs = preferences_path(app)
+                .map(|path| preferences::load(&path))
+                .unwrap_or_default();
             let _ = open_window(app, "main", &prefs.theme, prefs.transparency);
         }
-        return;
+        ExternalRoute::OpenNewWindow => {
+            let label = next_window_label(app);
+            app.state::<opened::OpenedPaths>().add_for(&label, paths);
+            let prefs = preferences_path(app)
+                .map(|path| preferences::load(&path))
+                .unwrap_or_default();
+            let _ = open_window(app, &label, &prefs.theme, prefs.transparency);
+        }
     }
-
-    let open_in_new_tab = app.state::<OpenPreference>().0.load(Ordering::Relaxed);
-    if let Some(window) = open_in_new_tab.then(|| target_window(app)).flatten() {
-        hand_over_to(app, window.label(), paths);
-        focus_window(&window);
-        return;
-    }
-
-    let label = if app.webview_windows().is_empty() {
-        "main".to_string()
-    } else {
-        next_window_label(app)
-    };
-    app.state::<opened::OpenedPaths>().add_for(&label, paths);
-    let prefs = preferences_path(app)
-        .map(|path| preferences::load(&path))
-        .unwrap_or_default();
-    let _ = open_window(app, &label, &prefs.theme, prefs.transparency);
 }
 
 /// Replaces the title bar with an invisible one. The interface draws its own
@@ -170,4 +236,53 @@ pub fn open_window(
     #[cfg(target_os = "linux")]
     window.show()?;
     Ok(window)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_paths_before_setup_wait_for_main_window() {
+        assert_eq!(
+            route_external_paths(false, true, true, false),
+            ExternalRoute::WaitForStartup
+        );
+        assert_eq!(
+            route_external_paths(false, true, false, false),
+            ExternalRoute::WaitForStartup
+        );
+        assert_eq!(
+            route_external_paths(false, false, true, false),
+            ExternalRoute::WaitForStartup
+        );
+    }
+
+    #[test]
+    fn external_paths_after_setup_follow_tab_and_window_state() {
+        assert_eq!(
+            route_external_paths(true, true, true, true),
+            ExternalRoute::ReuseExisting
+        );
+        assert_eq!(
+            route_external_paths(true, true, false, true),
+            ExternalRoute::OpenNewWindow
+        );
+        assert_eq!(
+            route_external_paths(true, true, true, false),
+            ExternalRoute::OpenMain
+        );
+        assert_eq!(
+            route_external_paths(true, true, false, false),
+            ExternalRoute::OpenMain
+        );
+        assert_eq!(
+            route_external_paths(true, false, true, true),
+            ExternalRoute::FocusExisting
+        );
+        assert_eq!(
+            route_external_paths(true, false, true, false),
+            ExternalRoute::OpenMain
+        );
+    }
 }

@@ -1,11 +1,16 @@
 name: Release
 
-# Runs for a tag such as "v0.1.1". It builds the Linux and Windows packages
-# and puts them into a draft on the Releases page, which stays private until it
-# is published.
+# Runs for a tag such as "v0.1.1". It builds the packages for Linux,
+# Windows, and macOS and puts them into a draft on the Releases page, which stays
+# private until it is published.
+#
+# A pull request that changes this file only tries the builds. The packages are
+# then at the bottom of the page of that run, and there is no release.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
 
 permissions:
   contents: write
@@ -18,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compare the tag with the version of Pero
+        if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version src-tauri/tauri.conf.json)"
       - uses: actions/setup-node@v4
         with:
@@ -45,6 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compare the tag with the version of Pero
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
@@ -65,8 +72,42 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*-setup.exe
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the tag with the version of Pero
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version src-tauri/tauri.conf.json)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm ci
+      - run: npm run test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      # "Universal" means one app for both Apple chips and Intel.
+      - run: npm run tauri build -- --bundles app,dmg --target universal-apple-darwin
+      - name: Check the app inside the .dmg
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/pero src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          codesign --verify --deep --strict /tmp/pero/Pero.app
+          lipo /tmp/pero/Pero.app/Contents/MacOS/pero -verify_arch arm64 x86_64
+          # It has to be still running after some seconds.
+          /tmp/pero/Pero.app/Contents/MacOS/pero &
+          sleep 10
+          kill $!
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-packages
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+
   release:
-    needs: [linux, windows]
+    if: github.ref_type == 'tag'
+    needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

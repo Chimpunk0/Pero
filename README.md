@@ -129,7 +129,7 @@ On Windows it makes a `.msi` and a `-setup.exe` installer (NSIS).
 
 ### Make a release
 
-GitHub builds the Linux and Windows packages (see `.github/workflows/release.yml`):
+GitHub builds the packages for Linux, Windows, and macOS (see `.github/workflows/release.yml`):
 
 1. Set the new version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `package.json`, and `package-lock.json`, and commit it.
 2. Tag that commit and push the tag:
@@ -143,6 +143,7 @@ GitHub builds the Linux and Windows packages (see `.github/workflows/release.yml
 
 | Package      | For                                            |
 | :----------- | :--------------------------------------------- |
+| `.dmg`       | macOS, for both Apple chips and Intel          |
 | `-setup.exe` | Windows (NSIS installer)                       |
 | `.msi`       | Windows (MSI installer)                        |
 | `.rpm`       | Fedora and openSUSE                            |
@@ -155,7 +156,12 @@ Edit the feather in `src-tauri/icons/Pero.icon/Assets/feather.svg`, then run `./
 
 ### Share the app with other people
 
-macOS distribution builds still need an Apple Developer signing identity and notarization credentials. The app itself does not require an Obsidian installation and never changes a vault's folder structure.
+The `.dmg` is not notarized, because that needs a paid Apple Developer account. So macOS refuses to open Pero after the download. To allow it once:
+
+1. Open the `.dmg`, drag Pero into Applications, and try to open it.
+2. Go to System Settings → Privacy & Security, scroll down, and press _Open Anyway_.
+
+The app itself does not require an Obsidian installation and never changes a vault's folder structure.
 
 ## Project map
 

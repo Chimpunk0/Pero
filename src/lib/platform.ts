@@ -24,10 +24,16 @@ export function isTauri(): boolean {
 }
 
 const isLinux = /Linux/.test(navigator.platform);
+const isWindows = /Win/.test(navigator.platform);
 
 /** On Linux, Pero has no title bar and no menu bar, only its own buttons. */
 export function hasBareWindow(): boolean {
   return isTauri() && isLinux;
+}
+
+/** On Windows, Pero draws the menu bar and window buttons together in one bar. */
+export function hasWindowBar(): boolean {
+  return isTauri() && isWindows;
 }
 
 /** The version in `tauri.conf.json`. The browser preview has none. */
@@ -179,7 +185,8 @@ export async function syncNativeMenu(
   recentFiles: Preferences["recentFiles"],
   state: NativeMenuState,
 ): Promise<void> {
-  if (isTauri()) await invoke("sync_native_menu", { recentFiles, state });
+  if (isTauri() && !isLinux && !isWindows)
+    await invoke("sync_native_menu", { recentFiles, state });
 }
 
 export async function listVault(path: string): Promise<Vault> {

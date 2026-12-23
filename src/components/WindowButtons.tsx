@@ -4,11 +4,13 @@ import { getErrorMessage } from "../lib/errors";
 import type { IconName } from "../lib/icons";
 import { Icon } from "./Icon";
 
-/** Minimize, maximize, and close, for a window without a title bar. */
+/** Minimize, maximize, and close, for a window without a system title bar. */
 export function WindowButtons({
   onError,
+  iconSize = 16,
 }: {
   onError: (message: string) => void;
+  iconSize?: number;
 }) {
   const [maximized, setMaximized] = useState(false);
 
@@ -30,16 +32,18 @@ export function WindowButtons({
     label: string,
     icon: IconName,
     action: () => Promise<void>,
+    extraClass?: string,
   ) => (
     <button
-      className="icon-button"
+      type="button"
+      className={extraClass ? `icon-button ${extraClass}` : "icon-button"}
       aria-label={label}
       title={label}
       onClick={() =>
         void action().catch((cause) => onError(getErrorMessage(cause)))
       }
     >
-      <Icon name={icon} size={16} />
+      <Icon name={icon} size={iconSize} />
     </button>
   );
 
@@ -51,7 +55,7 @@ export function WindowButtons({
         maximized ? "copy" : "square",
         () => getCurrentWindow().toggleMaximize(),
       )}
-      {button("Close", "x", () => getCurrentWindow().close())}
+      {button("Close", "x", () => getCurrentWindow().close(), "window-close")}
     </div>
   );
 }

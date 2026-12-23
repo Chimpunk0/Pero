@@ -12,15 +12,24 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FileExplorer } from "./components/FileExplorer";
 import { Icon } from "./components/Icon";
-import { Menu, menuBelow, type OpenMenu } from "./components/Menu";
+import {
+  Menu,
+  menuBelow,
+  type MenuItem,
+  type OpenMenu,
+} from "./components/Menu";
 import { NotePane, type NotePaneHandle } from "./components/NotePane";
 import { Outline } from "./components/Outline";
 import { Palette, type PaletteItem } from "./components/Palette";
 import { SearchPane } from "./components/SearchPane";
-import { SettingsDialog } from "./components/SettingsDialog";
+import {
+  SettingsDialog,
+  type SettingsSection,
+} from "./components/SettingsDialog";
 import { StartPane } from "./components/StartPane";
 import { TabBar } from "./components/TabBar";
 import { UnsavedDialog } from "./components/UnsavedDialog";
+import { WindowBar, type TopMenu } from "./components/WindowBar";
 import { WindowButtons } from "./components/WindowButtons";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useDocuments } from "./hooks/useDocuments";
@@ -49,6 +58,7 @@ import {
   findVaultRoot,
   glassAtStart,
   hasBareWindow,
+  hasWindowBar,
   isTauri,
   listObsidianVaults,
   loadPreferences,
@@ -142,6 +152,8 @@ function App() {
   const [systemIsDark, setSystemIsDark] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("Appearance");
   const [palette, setPalette] = useState<"notes" | "commands" | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [sidebarView, setSidebarView] = useState<"files" | "search">("files");
@@ -806,9 +818,14 @@ function App() {
     {
       id: "settings",
       name: "Open settings",
-      run: () => setSettingsOpen(true),
+      run: () => openSettings("Appearance"),
     },
   ];
+
+  function openSettings(section: SettingsSection = "Appearance") {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  }
 
   function find(replace: boolean) {
     if (mode === "preview") setMode("live");
@@ -847,7 +864,7 @@ function App() {
     const press = (event: KeyboardEvent) => {
       const command =
         commandFor(event, hotkeys) ??
-        (hasBareWindow() ? windowCommandFor(event) : null);
+        (hasBareWindow() || hasWindowBar() ? windowCommandFor(event) : null);
       if (!command) return;
       event.preventDefault();
       event.stopPropagation();
@@ -918,6 +935,225 @@ function App() {
       onSelect: () => run(id),
     };
   };
+
+  function runEdit(
+    action: "undo" | "redo" | "cut" | "copy" | "paste" | "select-all",
+  ) {
+    const focused = document.activeElement;
+    const isField =
+      focused instanceof HTMLInputElement ||
+      focused instanceof HTMLTextAreaElement;
+    if (action === "cut" || action === "copy") {
+      if (!isField) panesRef.current.get(active.id)?.focus();
+      document.execCommand(action);
+      return;
+    }
+    if (action === "paste") {
+      void navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (isField) {
+            const start = focused.selectionStart ?? focused.value.length;
+            const end = focused.selectionEnd ?? focused.value.length;
+            focused.setRangeText(text, start, end, "end");
+            focused.dispatchEvent(new Event("input", { bubbles: true }));
+          } else {
+            panesRef.current.get(active.id)?.paste(text);
+          }
+        })
+        .catch(() => {
+          if (!isField) panesRef.current.get(active.id)?.focus();
+          document.execCommand("paste");
+        });
+      return;
+    }
+    if (isField) {
+      if (action === "select-all") focused.select();
+      else document.execCommand(action);
+    } else {
+      panesRef.current.get(active.id)?.edit(action);
+    }
+  }
+
+  const barEntry = (
+    id: CommandId,
+    label: string,
+    extra?: Partial<MenuItem>,
+  ): MenuItem => {
+    const command = commands.find((entry) => entry.id === id)!;
+    return {
+      label,
+      shortcut: hotkeyLabel(id),
+      disabled:
+        blocked ||
+        command.available === false ||
+        (id === "save" && nothingToSave),
+      onSelect: () => run(id),
+      ...extra,
+    };
+  };
+
+  const recentItems: (MenuItem | "separator")[] = [
+    ...(recentFiles.length === 0
+      ? [{ label: "No recent notes", disabled: true }]
+      : recentFiles.map((file) => {
+          const duplicate =
+            recentFiles.filter((other) => other.name === file.name).length > 1;
+          return {
+            label: duplicate
+              ? `${file.name} — ${folderOf(file.path)}`
+              : file.name,
+            disabled: blocked,
+            onSelect: () => void visit(file.path, { newTab: true }),
+          };
+        })),
+    "separator",
+    {
+      label: "Clear Recent Notes",
+      disabled: blocked || recentFiles.length === 0,
+      onSelect: () => run("clear-recent"),
+    },
+  ];
+
+  const windowMenus: TopMenu[] = hasWindowBar()
+    ? [
+        {
+          id: "file",
+          label: "File",
+          items: [
+            barEntry("new", "New Note"),
+            barEntry("new-tab", "New Tab"),
+            barEntry("switcher", "Quick Switcher…"),
+            barEntry("open", "Open File…"),
+            barEntry("open-folder", "Open Folder…"),
+            { label: "Open Recent", items: recentItems },
+            "separator",
+            barEntry("name-note", "Name Note"),
+            barEntry("save", "Save"),
+            barEntry("save-as", "Save As…"),
+            "separator",
+            barEntry("open-in-obsidian", "Open in Obsidian"),
+            "separator",
+            barEntry("close-tab", "Close Tab"),
+            {
+              label: "Close Window",
+              shortcut: "Ctrl+Shift+W",
+              disabled: blocked,
+              onSelect: () => run("close"),
+            },
+          ],
+        },
+        {
+          id: "edit",
+          label: "Edit",
+          items: [
+            {
+              label: "Undo",
+              shortcut: "Ctrl+Z",
+              onSelect: () => runEdit("undo"),
+            },
+            {
+              label: "Redo",
+              shortcut: "Ctrl+Y",
+              onSelect: () => runEdit("redo"),
+            },
+            "separator",
+            {
+              label: "Cut",
+              shortcut: "Ctrl+X",
+              onSelect: () => runEdit("cut"),
+            },
+            {
+              label: "Copy",
+              shortcut: "Ctrl+C",
+              onSelect: () => runEdit("copy"),
+            },
+            {
+              label: "Paste",
+              shortcut: "Ctrl+V",
+              onSelect: () => runEdit("paste"),
+            },
+            {
+              label: "Select All",
+              shortcut: "Ctrl+A",
+              onSelect: () => runEdit("select-all"),
+            },
+            "separator",
+            barEntry("find", "Find…"),
+            barEntry("replace", "Find and Replace…"),
+            barEntry("search", "Search in Folder…"),
+          ],
+        },
+        {
+          id: "format",
+          label: "Format",
+          items: [
+            barEntry("bold", "Bold"),
+            barEntry("italic", "Italic"),
+            barEntry("link", "Link"),
+            barEntry("toggle-task", "Checkbox"),
+            "separator",
+            barEntry("insert-table", "Insert Table"),
+          ],
+        },
+        {
+          id: "view",
+          label: "View",
+          items: [
+            barEntry("palette", "Command Palette…"),
+            "separator",
+            barEntry("mode:source", "Source", { checked: mode === "source" }),
+            barEntry("mode:live", "Live", { checked: mode === "live" }),
+            barEntry("mode:split", "Split", { checked: mode === "split" }),
+            barEntry("mode:preview", "Preview", {
+              checked: mode === "preview",
+            }),
+            barEntry("toggle-reading", "Toggle Reading View"),
+            "separator",
+            barEntry("toggle-sidebar", "Toggle Sidebar"),
+            barEntry("toggle-outline", "Toggle Outline"),
+            barEntry("toggle-ribbon", "Show Ribbon", {
+              checked: preferences.ribbonOpen,
+            }),
+            "separator",
+            barEntry("back", "Back"),
+            barEntry("forward", "Forward"),
+            "separator",
+            barEntry("settings", "Settings…"),
+          ],
+        },
+        {
+          id: "window",
+          label: "Window",
+          items: [
+            {
+              label: "Minimize",
+              onSelect: () => attempt(getCurrentWindow().minimize()),
+            },
+            {
+              label: "Maximize",
+              onSelect: () => attempt(getCurrentWindow().toggleMaximize()),
+            },
+          ],
+        },
+        {
+          id: "help",
+          label: "Help",
+          items: [
+            {
+              label: "About Pero",
+              onSelect: () => openSettings("About"),
+            },
+            {
+              label: "Quit Pero",
+              shortcut: "Ctrl+Q",
+              disabled: blocked,
+              onSelect: () => run("quit"),
+            },
+          ],
+        },
+      ]
+    : [];
 
   function showNoteMenu(button: HTMLElement) {
     setMenu(
@@ -1151,7 +1387,7 @@ function App() {
   );
   const covered = documents.question ? true : undefined;
 
-  return (
+  const shell = (
     <main
       className={`app-shell${isTauri() && isMac ? " has-traffic-lights" : ""}${hasBareWindow() ? " has-window-buttons" : ""}`}
       aria-busy={documents.busy}
@@ -1499,6 +1735,7 @@ function App() {
       {menu && <Menu menu={menu} onClose={() => setMenu(null)} />}
       <SettingsDialog
         open={settingsOpen}
+        initialSection={settingsSection}
         settings={preferences}
         hasGlass={glassAtStart() !== null}
         commands={commands}
@@ -1515,6 +1752,20 @@ function App() {
         />
       )}
     </main>
+  );
+
+  if (!hasWindowBar()) return shell;
+  return (
+    <div className="window-frame">
+      <WindowBar
+        menus={windowMenus}
+        activeMenu={menu?.source ?? null}
+        disabled={blocked || Boolean(covered)}
+        onOpenMenu={setMenu}
+        onError={setError}
+      />
+      {shell}
+    </div>
   );
 }
 

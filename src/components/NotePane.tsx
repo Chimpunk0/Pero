@@ -13,7 +13,11 @@ import { withoutExtension } from "../lib/paths";
 import type { FormatId } from "../lib/shortcuts";
 import { isNote, type NoteTab } from "../lib/tabs";
 import type { ViewMode } from "../types";
-import { MarkdownEditor, type MarkdownEditorHandle } from "./MarkdownEditor";
+import {
+  MarkdownEditor,
+  type EditorAction,
+  type MarkdownEditorHandle,
+} from "./MarkdownEditor";
 import type { MarkdownPreviewHandle } from "./MarkdownPreview";
 
 const MarkdownPreview = lazy(() =>
@@ -29,6 +33,8 @@ export interface NotePaneHandle {
   /** Selects the title, or focuses the text if it has a fixed name. */
   focusTitle: () => void;
   format: (id: FormatId) => void;
+  edit: (action: EditorAction) => void;
+  paste: (text: string) => void;
   /** Scrolls to a 1-based line, and selects `match` when it is there. */
   reveal: (line: number, match?: string) => void;
 }
@@ -88,6 +94,8 @@ export const NotePane = forwardRef<NotePaneHandle, NotePaneProps>(
         if (!editorRef.current?.focusTitle()) editorRef.current?.focus();
       },
       format: (id) => editorRef.current?.format(id),
+      edit: (action) => editorRef.current?.edit(action),
+      paste: (text) => editorRef.current?.paste(text),
       reveal: (line, match) => {
         if (mode !== "preview") editorRef.current?.revealLine(line, match);
         if (showsPreview) {

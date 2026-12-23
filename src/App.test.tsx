@@ -100,6 +100,8 @@ vi.mock("./components/MarkdownEditor", () => ({
       revealLine,
       focusTitle: () => true,
       format,
+      edit: () => undefined,
+      paste: () => undefined,
       setText,
     }));
     return (
@@ -149,6 +151,7 @@ vi.mock("./lib/platform", async () => {
     ...actual,
     isTauri: vi.fn(() => false),
     hasBareWindow: vi.fn(() => false),
+    hasWindowBar: vi.fn(() => false),
     syncNativeMenu: vi.fn().mockResolvedValue(undefined),
     loadPreferences: vi.fn(),
     loadRecovery: vi.fn(),
@@ -211,6 +214,7 @@ beforeEach(() => {
   native.maximized = false;
   vi.mocked(platform.isTauri).mockReturnValue(false);
   vi.mocked(platform.hasBareWindow).mockReturnValue(false);
+  vi.mocked(platform.hasWindowBar).mockReturnValue(false);
   vi.mocked(platform.loadRecovery).mockResolvedValue([]);
   vi.mocked(platform.persistRecovery).mockResolvedValue();
   vi.mocked(platform.loadPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
@@ -657,6 +661,65 @@ describe("a window without title bar and menu bar", () => {
     expect(
       screen.getByRole("dialog", { name: "Command palette" }),
     ).toBeTruthy();
+  });
+});
+
+describe("combined Windows menu and title bar", () => {
+  beforeEach(() => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    vi.mocked(platform.hasWindowBar).mockReturnValue(true);
+  });
+
+  it("shows the menu bar and window controls in one bar", async () => {
+    await renderReady();
+    const bar = document.querySelector(".window-bar")!;
+    expect(bar).toBeTruthy();
+    expect(within(bar as HTMLElement).getByRole("menubar")).toBeTruthy();
+    fireEvent.click(
+      within(bar as HTMLElement).getByRole("button", { name: "Minimize" }),
+    );
+    expect(native.minimize).toHaveBeenCalledOnce();
+    fireEvent.click(
+      within(bar as HTMLElement).getByRole("button", { name: "Maximize" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(bar as HTMLElement).getByRole("button", { name: "Restore" }),
+      ).toBeVisible(),
+    );
+    fireEvent.click(
+      within(bar as HTMLElement).getByRole("button", { name: "Close" }),
+    );
+    expect(native.close).toHaveBeenCalledOnce();
+  });
+
+  it("opens menus, recent files submenu, and About from the menu bar", async () => {
+    disk["/notes/hello.md"] = "# Hello";
+    const user = userEvent.setup();
+    await renderReady({
+      recentFiles: [{ path: "/notes/hello.md", name: "hello.md", openedAt: 1 }],
+    });
+    const menubar = screen.getByRole("menubar");
+    await user.click(within(menubar).getByRole("menuitem", { name: "File" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open Recent" }));
+    await user.click(screen.getByRole("menuitem", { name: "hello.md" }));
+    await waitFor(() => expect(editor()).toHaveValue("# Hello"));
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "Help" }));
+    await user.click(screen.getByRole("menuitem", { name: "About Pero" }));
+    expect(screen.getByRole("tab", { name: "About" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it.each([
+    ["q", {}],
+    ["W", { shiftKey: true }],
+  ])("handles window hotkeys itself: %s", async (key, more) => {
+    await renderReady();
+    press(key, more);
+    expect(native.close).toHaveBeenCalledOnce();
   });
 });
 

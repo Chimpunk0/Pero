@@ -141,12 +141,13 @@
   background: color-mix(in srgb, var(--background-side) 78%, transparent);
 }
 /* Gray text needs a bit more contrast on glass than on a plain surface. */
-[data-glass] :is(.sidebar, .ribbon, .outline-pane) {
+[data-glass] :is(.sidebar, .ribbon, .outline-pane, .window-bar) {
   --border: rgb(0 0 0 / 10%);
   --text-muted: #474747;
   --text-faint: #737373;
 }
-[data-glass][data-theme="dark"] :is(.sidebar, .ribbon, .outline-pane) {
+[data-glass][data-theme="dark"]
+  :is(.sidebar, .ribbon, .outline-pane, .window-bar) {
   --border: rgb(255 255 255 / 11%);
   --text-muted: #c6c6c6;
   --text-faint: #959595;

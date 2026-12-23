@@ -180,6 +180,9 @@ fn open_window(app: &AppHandle, theme: &str, transparency: bool) -> tauri::Resul
         None => "null".into(),
     };
     let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+        // On Windows, Pero draws the menu bar and window buttons in one bar.
+        // Tauri keeps the shadow and resize borders for undecorated windows there.
+        .decorations(!cfg!(windows))
         // An opaque window is less work to draw, but it stays that way until
         // it is closed. So this does not depend on the setting.
         .transparent(glass.is_some())

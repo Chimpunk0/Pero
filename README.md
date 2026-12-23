@@ -125,25 +125,29 @@ The app gets a simple local signature (`"signingIdentity": "-"` in `tauri.conf.j
 
 On Linux it makes a `.deb`, an `.rpm`, and an `.AppImage`. To build only one of them, add for example `-- --bundles rpm`. The icon only shows up once the package is installed, because GNOME looks for it in the `.desktop` file.
 
+On Windows it makes a `.msi` and a `-setup.exe` installer (NSIS).
+
 ### Make a release
 
-GitHub builds the Linux packages (see `.github/workflows/release.yml`):
+GitHub builds the Linux and Windows packages (see `.github/workflows/release.yml`):
 
-1. Set the new version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `package.json`, and commit it.
+1. Set the new version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `package.json`, and `package-lock.json`, and commit it.
 2. Tag that commit and push the tag:
 
    ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.1.1
+   git push origin v0.1.1
    ```
 
 3. After some minutes, a draft with the packages is on the Releases page. Check it and press _Publish release_.
 
-| Package     | For                                            |
-| :---------- | :--------------------------------------------- |
-| `.rpm`      | Fedora and openSUSE                            |
-| `.deb`      | Ubuntu 22.04 or newer, Debian 12 or newer      |
-| `.AppImage` | Other systems. It runs without being installed |
+| Package      | For                                            |
+| :----------- | :--------------------------------------------- |
+| `-setup.exe` | Windows (NSIS installer)                       |
+| `.msi`       | Windows (MSI installer)                        |
+| `.rpm`       | Fedora and openSUSE                            |
+| `.deb`       | Ubuntu 22.04 or newer, Debian 12 or newer      |
+| `.AppImage`  | Other Linux systems. Runs without installation |
 
 ### Change the icon
 
@@ -162,14 +166,14 @@ Rust (`src-tauri/src/`) does everything that touches the disk:
 - `opened.rs` — files that Finder or a drop hands to the app.
 - `preferences.rs` and `recovery.rs` — settings, the last session, and recovery drafts.
 - `glass.rs` — asks the system for the frosted glass behind the sidebar.
-- `menu.rs` — the native menu bar of macOS and Windows. `lib.rs` connects all of this to the window, and removes the title bar on Linux.
+- `menu.rs` — the native menu bar of macOS. `lib.rs` connects all of this to the window, and removes the system title bar on Linux and Windows.
 
 TypeScript (`src/`) draws the window:
 
 - `App.tsx` — connects the parts below and defines the commands.
 - `hooks/useDocuments.ts` — every open note: opening, saving, closing, and outside changes. Read this first to see how text is kept safe.
 - `hooks/useVault.ts`, `hooks/useRecovery.ts` — the open folder and the recovery drafts.
-- `components/WindowButtons.tsx` — minimize, maximize, and close on Linux, where the window has no title bar.
+- `components/WindowBar.tsx`, `components/WindowButtons.tsx` — the combined menu and title bar on Windows, and minimize, maximize, and close on Linux and Windows.
 - `components/MarkdownEditor.tsx` — the editor, made with CodeMirror.
 - `components/livePreview.ts` — Live mode. It has two parts: `liveBlocks.ts` draws tables, pictures, and other blocks in the whole note, and `liveInline.ts` formats the text on the screen. `liveWidgets.ts` contains what they draw.
 - `lib/languages.ts` — picks the syntax highlighting for a file. Each language is loaded only when it is needed.

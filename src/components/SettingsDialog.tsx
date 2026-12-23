@@ -24,7 +24,7 @@ const SECTIONS = [
   "Hotkeys",
   "About",
 ] as const;
-type Section = (typeof SECTIONS)[number];
+export type SettingsSection = (typeof SECTIONS)[number];
 
 const THEMES: [ThemePreference, "sun" | "moon" | "monitor", string][] = [
   ["light", "sun", "Light"],
@@ -34,6 +34,7 @@ const THEMES: [ThemePreference, "sun" | "moon" | "monitor", string][] = [
 
 export function SettingsDialog({
   open,
+  initialSection = "Appearance",
   settings,
   hasGlass,
   commands,
@@ -44,6 +45,7 @@ export function SettingsDialog({
   onClose,
 }: {
   open: boolean;
+  initialSection?: SettingsSection;
   settings: Settings;
   /** Whether this system can show frosted glass at all. */
   hasGlass: boolean;
@@ -57,13 +59,16 @@ export function SettingsDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [section, setSection] = useState<Section>("Appearance");
+  const [section, setSection] = useState<SettingsSection>(initialSection);
 
   useEffect(() => {
-    if (open) ref.current?.showModal();
+    if (open) {
+      setSection(initialSection);
+      ref.current?.showModal();
+    }
     // Closing also returns the focus to where it was before.
     else if (ref.current?.open) ref.current.close();
-  }, [open]);
+  }, [open, initialSection]);
 
   return (
     <dialog

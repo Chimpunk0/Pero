@@ -111,9 +111,9 @@ pub fn install(
     recent_files: &[RecentFile],
     state: &MenuState,
 ) -> tauri::Result<()> {
-    // On Linux, a menu bar would sit inside the window, on top of the sidebar.
-    // The interface offers the same commands there.
-    if cfg!(target_os = "linux") {
+    // Only macOS uses the system menu bar. Windows draws the menu bar inside
+    // its own title bar, and Linux has no menu bar at all.
+    if !cfg!(target_os = "macos") {
         return Ok(());
     }
     let item = |id: &str, label: &str| entry(app, state, id, label);
@@ -221,10 +221,6 @@ pub fn install(
         menu = menu.item(&application);
     }
     menu = menu.items(&[&file, &edit, &format, &view, &window]);
-    if !cfg!(target_os = "macos") {
-        let help = SubmenuBuilder::new(app, "Help").about(None).item(&quit);
-        menu = menu.item(&help.build()?);
-    }
     app.set_menu(menu.build()?)?;
     Ok(())
 }

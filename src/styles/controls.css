@@ -112,6 +112,9 @@ input::placeholder {
   background: var(--background-raised);
   box-shadow: var(--shadow);
 }
+.menu-sub {
+  z-index: 61;
+}
 .menu button {
   width: 100%;
   display: flex;

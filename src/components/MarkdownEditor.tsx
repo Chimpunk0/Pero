@@ -5,6 +5,9 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  redo,
+  selectAll,
+  undo,
 } from "@codemirror/commands";
 import {
   deleteMarkupBackward,
@@ -60,6 +63,8 @@ import {
   sourceProperties,
 } from "./noteExtensions";
 
+export type EditorAction = "undo" | "redo" | "select-all";
+
 export interface MarkdownEditorHandle {
   focus: () => void;
   find: (replace?: boolean) => void;
@@ -70,6 +75,8 @@ export interface MarkdownEditorHandle {
   /** Selects the title, if the note can still be named. */
   focusTitle: () => boolean;
   format: (id: FormatId) => void;
+  edit: (action: EditorAction) => void;
+  paste: (text: string) => void;
 }
 
 interface MarkdownEditorProps {
@@ -332,6 +339,18 @@ export const MarkdownEditor = forwardRef<
       if (!view || formatTableCell(view, id)) return;
       view.focus();
       formats[id](view);
+    },
+    edit: (action) => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.focus();
+      ({ undo, redo, "select-all": selectAll })[action](view);
+    },
+    paste: (text) => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.focus();
+      view.dispatch(view.state.replaceSelection(text));
     },
     revealLine: (number, match) => {
       const view = viewRef.current;

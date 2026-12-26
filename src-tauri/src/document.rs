@@ -310,12 +310,15 @@ fn trash_with(
 /// Moves a single file (never a folder) to the system Trash.
 pub fn trash_file(path: &str, expected_revision: Option<&str>) -> Result<(), String> {
     trash_with(Path::new(path), expected_revision, |target| {
-        let mut context = trash::TrashContext::default();
         #[cfg(target_os = "macos")]
-        {
+        let context = {
             use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            let mut context = trash::TrashContext::default();
             context.set_delete_method(DeleteMethod::NsFileManager);
-        }
+            context
+        };
+        #[cfg(not(target_os = "macos"))]
+        let context = trash::TrashContext::default();
         context
             .delete(target)
             .map_err(|error| format!("Could not move the file to the Trash: {error}"))

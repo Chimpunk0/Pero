@@ -207,7 +207,7 @@ pub fn open_window(
     config.center = label == "main";
 
     let window = WebviewWindowBuilder::from_config(app, &config)?
-        // On Windows, Pero draws the menu bar and window buttons in one bar.
+        // On Windows, Pero draws its own window buttons in the tab bar.
         // Tauri keeps the shadow and resize borders for undecorated windows there.
         .decorations(!cfg!(windows))
         // An opaque window is less work to draw, but it stays that way until

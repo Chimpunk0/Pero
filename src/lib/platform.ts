@@ -30,14 +30,9 @@ export function isTauri(): boolean {
 const isLinux = /Linux/.test(navigator.platform);
 const isWindows = /Win/.test(navigator.platform);
 
-/** On Linux, Pero has no title bar and no menu bar, only its own buttons. */
+/** On Linux and Windows, Pero has no menu bar and draws its own window buttons. */
 export function hasBareWindow(): boolean {
-  return isTauri() && isLinux;
-}
-
-/** On Windows, Pero draws the menu bar and window buttons together in one bar. */
-export function hasWindowBar(): boolean {
-  return isTauri() && isWindows;
+  return isTauri() && (isLinux || isWindows);
 }
 
 /** The version in `tauri.conf.json`. The browser preview has none. */
@@ -199,6 +194,16 @@ export async function writeTextFile(
     expectedRevision,
     currentDocumentPath,
   });
+}
+
+export async function trashFile(
+  path: string,
+  expectedRevision: string | null = null,
+): Promise<void> {
+  if (!isTauri()) {
+    throw new Error("Deleting files is available in the desktop app.");
+  }
+  await invoke("trash_file", { path, expectedRevision });
 }
 
 export interface NativeMenuState {

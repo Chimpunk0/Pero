@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  activateTab,
   activeTab,
   addTab,
   detectLineSeparator,
@@ -9,6 +10,7 @@ import {
   isDirty,
   isPristine,
   neighbourTab,
+  recentTabs,
   removeTab,
   replaceTab,
   restoreTabs,
@@ -105,6 +107,33 @@ describe("tabs", () => {
     const withDraft = restoreTabs(dirty, [doc("/a.md")], "/a.md");
     expect(paths(withDraft)).toEqual([null, "/a.md"]);
     expect(activeTab(withDraft).content).toBe("draft");
+  });
+
+  it("tracks open tabs by recency across activations, replacements, and closes", () => {
+    let state = open("/a.md", "/b.md", "/c.md");
+    expect(recentTabs(state).map((tab) => tab.path)).toEqual([
+      "/c.md",
+      "/b.md",
+      "/a.md",
+    ]);
+    state = activateTab(state, state.tabs[0].id);
+    expect(recentTabs(state).map((tab) => tab.path)).toEqual([
+      "/a.md",
+      "/c.md",
+      "/b.md",
+    ]);
+    // Replacing a tab keeps its position in the recency order.
+    state = replaceTab(state, state.tabs[0].id, file("/d.md"));
+    expect(recentTabs(state).map((tab) => tab.path)).toEqual([
+      "/d.md",
+      "/c.md",
+      "/b.md",
+    ]);
+    state = removeTab(state, state.tabs[2].id);
+    expect(recentTabs(state).map((tab) => tab.path)).toEqual([
+      "/d.md",
+      "/b.md",
+    ]);
   });
 });
 

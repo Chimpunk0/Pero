@@ -1,6 +1,7 @@
 import type {
   Preferences,
   RecentFile,
+  TabCycling,
   ThemePreference,
   ViewMode,
 } from "../types";
@@ -19,6 +20,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   outlineOpen: false,
   autoSave: false,
   openInNewTab: true,
+  tabCycling: "recent",
   ribbonOpen: false,
   hotkeys: {},
   addedVaults: [],
@@ -28,6 +30,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
 
 const themes: ThemePreference[] = ["system", "light", "dark"];
 const modes: ViewMode[] = ["source", "live", "split", "preview"];
+const tabCyclings: TabCycling[] = ["recent", "order"];
 
 export function normalizePreferences(value: unknown): Preferences {
   if (!value || typeof value !== "object") return { ...DEFAULT_PREFERENCES };
@@ -77,6 +80,9 @@ export function normalizePreferences(value: unknown): Preferences {
       candidate.openInNewTab,
       DEFAULT_PREFERENCES.openInNewTab,
     ),
+    tabCycling: tabCyclings.includes(candidate.tabCycling as TabCycling)
+      ? (candidate.tabCycling as TabCycling)
+      : DEFAULT_PREFERENCES.tabCycling,
     ribbonOpen: validFlag(candidate.ribbonOpen, DEFAULT_PREFERENCES.ribbonOpen),
     hotkeys: validHotkeys(candidate.hotkeys),
     addedVaults: Array.isArray(candidate.addedVaults)

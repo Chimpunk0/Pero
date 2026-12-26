@@ -147,13 +147,13 @@
   --text-faint: #8a8a8a;
 }
 /* Gray text needs a bit more contrast on glass than on a plain surface. */
-[data-glass] :is(.left-pane, .sidebar, .ribbon, .outline-pane, .window-bar) {
+[data-glass] :is(.left-pane, .sidebar, .ribbon, .outline-pane) {
   --border: rgb(0 0 0 / 10%);
   --text-muted: #474747;
   --text-faint: #737373;
 }
 [data-glass][data-theme="dark"]
-  :is(.left-pane, .sidebar, .ribbon, .outline-pane, .window-bar) {
+  :is(.left-pane, .sidebar, .ribbon, .outline-pane) {
   --border: rgb(255 255 255 / 11%);
   --text-muted: #c6c6c6;
   --text-faint: #959595;

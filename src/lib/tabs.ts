@@ -32,6 +32,8 @@ export interface NoteTab {
 export interface TabsState {
   tabs: NoteTab[];
   activeId: number;
+  /** Open tab ids from most recently active to least recently active. */
+  order: number[];
   nextId: number;
 }
 
@@ -63,8 +65,40 @@ export type NewTab = Partial<Omit<NoteTab, "id">>;
 export const INITIAL_TABS: TabsState = {
   tabs: [{ ...BLANK, id: 0 }],
   activeId: 0,
+  order: [0],
   nextId: 1,
 };
+
+function syncOrder(
+  order: number[],
+  tabs: NoteTab[],
+  activeId: number,
+): number[] {
+  const present = new Set(tabs.map((tab) => tab.id));
+  const rest = order.filter((id) => id !== activeId && present.has(id));
+  const seen = new Set([activeId, ...rest]);
+  const missing = tabs.map((tab) => tab.id).filter((id) => !seen.has(id));
+  return present.has(activeId)
+    ? [activeId, ...rest, ...missing]
+    : [...rest, ...missing];
+}
+
+export function activateTab(state: TabsState, id: number): TabsState {
+  if (!state.tabs.some((tab) => tab.id === id)) return state;
+  return {
+    ...state,
+    activeId: id,
+    order: syncOrder(state.order, state.tabs, id),
+  };
+}
+
+/** Open tabs ordered from most recently active to oldest. */
+export function recentTabs(state: TabsState): NoteTab[] {
+  const byId = new Map(state.tabs.map((tab) => [tab.id, tab]));
+  return syncOrder(state.order, state.tabs, state.activeId)
+    .map((id) => byId.get(id))
+    .filter((tab): tab is NoteTab => tab !== undefined);
+}
 
 export function fromDisk(file: TextDocument): NewTab {
   return {
@@ -129,13 +163,15 @@ export function addTab(state: TabsState, tab: NewTab): TabsState {
   if (isPristine(current)) return replaceTab(state, current.id, tab);
   const id = state.nextId;
   const position = state.tabs.indexOf(current) + 1;
+  const tabs = [
+    ...state.tabs.slice(0, position),
+    { ...BLANK, ...tab, id },
+    ...state.tabs.slice(position),
+  ];
   return {
-    tabs: [
-      ...state.tabs.slice(0, position),
-      { ...BLANK, ...tab, id },
-      ...state.tabs.slice(position),
-    ],
+    tabs,
     activeId: id,
+    order: syncOrder(state.order, tabs, id),
     nextId: id + 1,
   };
 }
@@ -180,7 +216,12 @@ export function restoreTabs(
       : undefined;
   const keepCurrent = isDirty(current) || current.named;
   const activeId = keepCurrent ? state.activeId : (wanted ?? added.at(-1)!.id);
-  return { tabs, activeId, nextId };
+  return {
+    tabs,
+    activeId,
+    order: syncOrder(state.order, tabs, activeId),
+    nextId,
+  };
 }
 
 /** Shows another note in an existing tab, with a new id and undo history. */
@@ -190,11 +231,15 @@ export function replaceTab(
   tab: NewTab,
 ): TabsState {
   const id = state.nextId;
+  const tabs = state.tabs.map((current) =>
+    current.id === oldId ? { ...BLANK, ...tab, id } : current,
+  );
+  const activeId = state.activeId === oldId ? id : state.activeId;
+  const renamed = state.order.map((entry) => (entry === oldId ? id : entry));
   return {
-    tabs: state.tabs.map((current) =>
-      current.id === oldId ? { ...BLANK, ...tab, id } : current,
-    ),
-    activeId: state.activeId === oldId ? id : state.activeId,
+    tabs,
+    activeId,
+    order: syncOrder(renamed, tabs, activeId),
     nextId: id + 1,
   };
 }
@@ -221,16 +266,19 @@ export function removeTab(state: TabsState, id: number): TabsState {
     return {
       tabs: [{ ...BLANK, id: state.nextId }],
       activeId: state.nextId,
+      order: [state.nextId],
       nextId: state.nextId + 1,
     };
   }
+  const activeId =
+    state.activeId === id
+      ? tabs[Math.min(position, tabs.length - 1)].id
+      : state.activeId;
   return {
     ...state,
     tabs,
-    activeId:
-      state.activeId === id
-        ? tabs[Math.min(position, tabs.length - 1)].id
-        : state.activeId,
+    activeId,
+    order: syncOrder(state.order, tabs, activeId),
   };
 }
 

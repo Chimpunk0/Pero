@@ -37,6 +37,8 @@ pub struct Preferences {
     auto_save: bool,
     /// Opens files from the file manager in a new tab of an existing window.
     pub open_in_new_tab: bool,
+    /// How Ctrl+Tab moves between open tabs ("recent" or "order").
+    tab_cycling: String,
     ribbon_open: bool,
     /// Hotkeys the user changed, by command. An empty text means "none".
     hotkeys: BTreeMap<String, String>,
@@ -62,6 +64,7 @@ impl Default for Preferences {
             outline_open: false,
             auto_save: false,
             open_in_new_tab: true,
+            tab_cycling: "recent".into(),
             ribbon_open: false,
             hotkeys: BTreeMap::new(),
             added_vaults: Vec::new(),
@@ -81,6 +84,9 @@ fn normalized(mut preferences: Preferences) -> Preferences {
     }
     if !["source", "live", "split", "preview"].contains(&preferences.view_mode.as_str()) {
         preferences.view_mode = "live".into();
+    }
+    if !["recent", "order"].contains(&preferences.tab_cycling.as_str()) {
+        preferences.tab_cycling = "recent".into();
     }
     preferences.recent_files.retain(|file| {
         !file.path.trim().is_empty() && !file.name.trim().is_empty() && file.opened_at.is_finite()

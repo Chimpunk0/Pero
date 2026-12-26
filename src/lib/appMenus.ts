@@ -1,10 +1,6 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { menuBelow, type MenuItem, type OpenMenu } from "../components/Menu";
-import type { NotePaneHandle } from "../components/NotePane";
-import type { SettingsSection } from "../components/SettingsDialog";
-import type { TopMenu } from "../components/WindowBar";
 import type { IconName } from "./icons";
-import { folderOf, joinPath, withoutExtension } from "./paths";
+import { joinPath, withoutExtension } from "./paths";
 import {
   hasBareWindow,
   isTauri,
@@ -20,7 +16,7 @@ import {
 } from "./shortcuts";
 import type { NoteTab } from "./tabs";
 import { linkTextFor, type TreeRow, type VaultIndex } from "./vault";
-import type { KnownVault, RecentFile, ViewMode } from "../types";
+import type { KnownVault, ViewMode } from "../types";
 
 export const VIEW_MODES: [ViewMode, IconName, string][] = [
   ["source", "code-xml", "Source"],
@@ -80,230 +76,6 @@ function commandItem(
   };
 }
 
-export function runEditorEdit(
-  action: "undo" | "redo" | "cut" | "copy" | "paste" | "select-all",
-  pane: NotePaneHandle | undefined,
-) {
-  const focused = document.activeElement;
-  const isField =
-    focused instanceof HTMLInputElement ||
-    focused instanceof HTMLTextAreaElement;
-  if (action === "cut" || action === "copy") {
-    if (!isField) pane?.focus();
-    document.execCommand(action);
-    return;
-  }
-  if (action === "paste") {
-    void navigator.clipboard
-      .readText()
-      .then((text) => {
-        if (isField) {
-          const start = focused.selectionStart ?? focused.value.length;
-          const end = focused.selectionEnd ?? focused.value.length;
-          focused.setRangeText(text, start, end, "end");
-          focused.dispatchEvent(new Event("input", { bubbles: true }));
-        } else {
-          pane?.paste(text);
-        }
-      })
-      .catch(() => {
-        if (!isField) pane?.focus();
-        document.execCommand("paste");
-      });
-    return;
-  }
-  if (isField) {
-    if (action === "select-all") focused.select();
-    else document.execCommand(action);
-  } else {
-    pane?.edit(action);
-  }
-}
-
-export function buildWindowMenus(
-  helpers: MenuHelpers,
-  options: {
-    mode: ViewMode;
-    ribbonOpen: boolean;
-    blocked: boolean;
-    nothingToSave: boolean;
-    recentFiles: RecentFile[];
-    visitRecent: (path: string) => void;
-    runEdit: (
-      action: "undo" | "redo" | "cut" | "copy" | "paste" | "select-all",
-    ) => void;
-    openSettings: (section: SettingsSection) => void;
-  },
-): TopMenu[] {
-  const { blocked, nothingToSave, mode, recentFiles } = options;
-  const barEntry = (
-    id: CommandId,
-    label: string,
-    extra?: Partial<MenuItem>,
-  ): MenuItem =>
-    commandItem(helpers, id, { label, blocked, nothingToSave, ...extra });
-
-  const recentItems: (MenuItem | "separator")[] = [
-    ...(recentFiles.length === 0
-      ? [{ label: "No recent notes", disabled: true }]
-      : recentFiles.map((file) => {
-          const duplicate =
-            recentFiles.filter((other) => other.name === file.name).length > 1;
-          return {
-            label: duplicate
-              ? `${file.name} — ${folderOf(file.path)}`
-              : file.name,
-            disabled: blocked,
-            onSelect: () => options.visitRecent(file.path),
-          };
-        })),
-    "separator",
-    {
-      label: "Clear Recent Notes",
-      disabled: blocked || recentFiles.length === 0,
-      onSelect: () => helpers.run("clear-recent"),
-    },
-  ];
-
-  return [
-    {
-      id: "file",
-      label: "File",
-      items: [
-        barEntry("new", "New Note"),
-        barEntry("new-tab", "New Tab"),
-        barEntry("new-window", "New Window"),
-        barEntry("switcher", "Quick Switcher…"),
-        barEntry("open", "Open File…"),
-        barEntry("open-folder", "Open Folder…"),
-        { label: "Open Recent", items: recentItems },
-        "separator",
-        barEntry("name-note", "Name Note"),
-        barEntry("save", "Save"),
-        barEntry("save-as", "Save As…"),
-        "separator",
-        barEntry("open-in-obsidian", "Open in Obsidian"),
-        "separator",
-        barEntry("close-tab", "Close Tab"),
-        barEntry("reopen-tab", "Reopen Closed Tab"),
-        {
-          label: "Close Window",
-          shortcut: "Ctrl+Shift+W",
-          disabled: blocked,
-          onSelect: () => helpers.run("close"),
-        },
-      ],
-    },
-    {
-      id: "edit",
-      label: "Edit",
-      items: [
-        {
-          label: "Undo",
-          shortcut: "Ctrl+Z",
-          onSelect: () => options.runEdit("undo"),
-        },
-        {
-          label: "Redo",
-          shortcut: "Ctrl+Y",
-          onSelect: () => options.runEdit("redo"),
-        },
-        "separator",
-        {
-          label: "Cut",
-          shortcut: "Ctrl+X",
-          onSelect: () => options.runEdit("cut"),
-        },
-        {
-          label: "Copy",
-          shortcut: "Ctrl+C",
-          onSelect: () => options.runEdit("copy"),
-        },
-        {
-          label: "Paste",
-          shortcut: "Ctrl+V",
-          onSelect: () => options.runEdit("paste"),
-        },
-        {
-          label: "Select All",
-          shortcut: "Ctrl+A",
-          onSelect: () => options.runEdit("select-all"),
-        },
-        "separator",
-        barEntry("find", "Find…"),
-        barEntry("replace", "Find and Replace…"),
-        barEntry("search", "Search in Folder…"),
-      ],
-    },
-    {
-      id: "format",
-      label: "Format",
-      items: [
-        barEntry("bold", "Bold"),
-        barEntry("italic", "Italic"),
-        barEntry("link", "Link"),
-        barEntry("toggle-task", "Checkbox"),
-        "separator",
-        barEntry("insert-table", "Insert Table"),
-      ],
-    },
-    {
-      id: "view",
-      label: "View",
-      items: [
-        barEntry("palette", "Command Palette…"),
-        "separator",
-        barEntry("mode:source", "Source", { checked: mode === "source" }),
-        barEntry("mode:live", "Live", { checked: mode === "live" }),
-        barEntry("mode:split", "Split", { checked: mode === "split" }),
-        barEntry("mode:preview", "Preview", { checked: mode === "preview" }),
-        barEntry("toggle-reading", "Toggle Reading View"),
-        "separator",
-        barEntry("toggle-sidebar", "Toggle Sidebar"),
-        barEntry("toggle-outline", "Toggle Outline"),
-        barEntry("toggle-ribbon", "Show Ribbon", {
-          checked: options.ribbonOpen,
-        }),
-        "separator",
-        barEntry("back", "Back"),
-        barEntry("forward", "Forward"),
-        "separator",
-        barEntry("settings", "Settings…"),
-      ],
-    },
-    {
-      id: "window",
-      label: "Window",
-      items: [
-        {
-          label: "Minimize",
-          onSelect: () => helpers.attempt(getCurrentWindow().minimize()),
-        },
-        {
-          label: "Maximize",
-          onSelect: () => helpers.attempt(getCurrentWindow().toggleMaximize()),
-        },
-      ],
-    },
-    {
-      id: "help",
-      label: "Help",
-      items: [
-        {
-          label: "About Pero",
-          onSelect: () => options.openSettings("About"),
-        },
-        {
-          label: "Quit Pero",
-          shortcut: "Ctrl+Q",
-          disabled: blocked,
-          onSelect: () => helpers.run("quit"),
-        },
-      ],
-    },
-  ];
-}
-
 export function buildNoteMenu(
   button: HTMLElement,
   helpers: MenuHelpers,
@@ -327,13 +99,16 @@ export function buildNoteMenu(
       ...(activeIsNote ? [entry("open-in-obsidian", "external-link")] : []),
       entry("copy-path", "copy"),
       entry("reveal", "folder-open"),
+      ...(isTauri() ? [entry("delete-file", "trash-2")] : []),
       // Without a menu bar, the mouse needs another way to everything else.
       ...(hasBareWindow()
         ? [
             "separator" as const,
             entry("open", "file-input"),
+            entry("open-folder", "folder-open"),
             entry("new-window", "external-link"),
             entry("palette", "terminal"),
+            entry("settings", "settings"),
           ]
         : []),
     ],
@@ -391,6 +166,7 @@ export function buildTabMenu(
   actions: {
     onClose: (ids: number[]) => void;
     onMoveToNewWindow: (tab: NoteTab) => void;
+    onTrash: (path: string, name: string) => void;
     attempt: (action: Promise<void>) => void;
   },
 ): OpenMenu {
@@ -430,6 +206,16 @@ export function buildTabMenu(
         disabled: tab.path === null,
         onSelect: () => actions.attempt(revealInFinder(tab.path!)),
       },
+      ...(isTauri()
+        ? [
+            {
+              label: "Move to Trash",
+              icon: "trash-2" as const,
+              disabled: tab.path === null,
+              onSelect: () => actions.onTrash(tab.path!, tab.name),
+            },
+          ]
+        : []),
     ],
   };
 }
@@ -443,6 +229,7 @@ export function buildRowMenu(
     onOpenNewTab: (path: string) => void;
     onCreateInFolder: (folder: string) => void;
     onOpenInObsidian: (path: string) => Promise<void>;
+    onTrash: (path: string, name: string) => void;
     attempt: (action: Promise<void>) => void;
   },
 ): OpenMenu {
@@ -508,6 +295,16 @@ export function buildRowMenu(
         icon: "folder-open" as const,
         onSelect: () => actions.attempt(revealInFinder(path)),
       },
+      ...(row.note && isTauri()
+        ? [
+            "separator" as const,
+            {
+              label: "Move to Trash",
+              icon: "trash-2" as const,
+              onSelect: () => actions.onTrash(path, row.name),
+            },
+          ]
+        : []),
     ],
   };
 }

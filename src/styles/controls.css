@@ -74,6 +74,14 @@ input.inline-title:focus-visible {
 .button.primary:not(:disabled):hover {
   background: var(--accent-hover);
 }
+.button.danger {
+  color: #ffffff;
+  background: rgb(var(--red));
+  border-color: transparent;
+}
+.button.danger:not(:disabled):hover {
+  filter: brightness(0.92);
+}
 .button.wide {
   width: 100%;
 }
@@ -230,6 +238,17 @@ input::placeholder {
 }
 .palette-item kbd {
   margin-left: auto;
+}
+.tab-switcher {
+  width: min(500px, 100%);
+}
+.tab-switcher-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  align-self: center;
 }
 .palette-help {
   display: flex;

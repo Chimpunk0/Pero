@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "../lib/errors";
-import { fileNameFor, folderOf } from "../lib/paths";
+import { fileNameFor, folderOf, isMarkdownName } from "../lib/paths";
 import {
   chooseFile,
   chooseSavePath,
   isTauri,
   readTextFile,
+  trashFile,
   writeTextFile,
 } from "../lib/platform";
 import {
+  activateTab,
   activeTab,
   addTab,
   detectLineSeparator,
@@ -37,6 +39,12 @@ export interface UnsavedQuestion {
   reason: string;
   /** False when saving makes no sense, such as before reloading a file. */
   canSave: boolean;
+}
+
+export interface TrashQuestion {
+  name: string;
+  hasUnsaved: boolean;
+  isMarkdown: boolean;
 }
 
 interface Options {
@@ -78,6 +86,11 @@ export function useDocuments(options: Options) {
 
   const [question, setQuestion] = useState<UnsavedQuestion | null>(null);
   const answerRef = useRef<((answer: UnsavedDecision) => void) | null>(null);
+  const [trashQuestion, setTrashQuestion] = useState<TrashQuestion | null>(
+    null,
+  );
+  const trashAnswerRef = useRef<((confirm: boolean) => void) | null>(null);
+  const [trashing, setTrashing] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("ready");
   const saveStateTimer = useRef<number | undefined>(undefined);
   const [closedPaths, setClosedPaths] = useState<string[]>([]);
@@ -135,7 +148,7 @@ export function useDocuments(options: Options) {
   const activate = useCallback(
     (id: number) => {
       if (stateRef.current.tabs.some((tab) => tab.id === id))
-        change((current) => ({ ...current, activeId: id }));
+        change((current) => activateTab(current, id));
     },
     [change],
   );
@@ -439,6 +452,70 @@ export function useDocuments(options: Options) {
     });
   }
 
+  function answerTrash(confirm: boolean) {
+    setTrashQuestion(null);
+    trashAnswerRef.current?.(confirm);
+    trashAnswerRef.current = null;
+  }
+
+  /** Confirms and moves a single file to the system Trash, then closes its tab. */
+  async function trash(path: string, name: string): Promise<boolean> {
+    const result = await exclusively(async () => {
+      const openTab = stateRef.current.tabs.find((tab) => tab.path === path);
+      const confirmed = await new Promise<boolean>((resolve) => {
+        trashAnswerRef.current = resolve;
+        setTrashQuestion({
+          name,
+          hasUnsaved: openTab ? isDirty(openTab) : false,
+          isMarkdown: isMarkdownName(name),
+        });
+      });
+      if (!confirmed) return false;
+      const confirmedContent = stateRef.current.tabs.find(
+        (tab) => tab.path === path,
+      )?.content;
+      setTrashing(true);
+      report(null);
+      try {
+        await enqueue(() => {
+          const latest = stateRef.current.tabs.find((tab) => tab.path === path);
+          return trashFile(path, latest?.revision ?? null);
+        });
+      } catch (cause) {
+        report(getErrorMessage(cause));
+        return false;
+      } finally {
+        setTrashing(false);
+      }
+      const latest = stateRef.current.tabs.find((tab) => tab.path === path);
+      if (latest) {
+        if (
+          confirmedContent !== undefined &&
+          latest.content !== confirmedContent
+        ) {
+          // New edits arrived while trashing; keep them as an unsaved note.
+          change((current) =>
+            updateTab(current, latest.id, {
+              path: null,
+              named: true,
+              savedContent: "",
+              revision: null,
+              diskRevision: null,
+              keptOver: null,
+            }),
+          );
+        } else {
+          change((current) => removeTab(current, latest.id));
+        }
+      }
+      setClosedPaths((list) => list.filter((entry) => entry !== path));
+      optionsRef.current.onFileMissing(path);
+      optionsRef.current.onFileCreated();
+      return true;
+    });
+    return result === true;
+  }
+
   /** Reopens the most recently closed saved file in a new tab. */
   async function reopenClosed(): Promise<NoteTab | null> {
     const remaining = [...closedPathsRef.current];
@@ -576,6 +653,9 @@ export function useDocuments(options: Options) {
     busyRef,
     question,
     answer,
+    trashQuestion,
+    answerTrash,
+    trashing,
     saveState,
     canReopen: closedPaths.some(
       (path) => !state.tabs.some((tab) => tab.path === path),
@@ -594,6 +674,7 @@ export function useDocuments(options: Options) {
     detach,
     save,
     close,
+    trash,
     reopenClosed,
     settleAll,
     reload,

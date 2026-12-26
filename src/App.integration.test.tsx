@@ -33,7 +33,6 @@ vi.mock("./lib/platform", async () => {
     isTauri: vi.fn(() => true),
     isSecondaryWindow: vi.fn(() => false),
     hasBareWindow: vi.fn(() => false),
-    hasWindowBar: vi.fn(() => false),
     syncNativeMenu: vi.fn().mockResolvedValue(undefined),
     loadPreferences: vi.fn(),
     loadRecovery: vi.fn().mockResolvedValue([]),

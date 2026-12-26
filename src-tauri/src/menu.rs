@@ -111,8 +111,8 @@ pub fn install(
     recent_files: &[RecentFile],
     state: &MenuState,
 ) -> tauri::Result<()> {
-    // Only macOS uses the system menu bar. Windows draws the menu bar inside
-    // its own title bar, and Linux has no menu bar at all.
+    // Only macOS uses a menu bar. Windows and Linux put commands in the
+    // command palette and the three-dots menu instead.
     if !cfg!(target_os = "macos") {
         return Ok(());
     }

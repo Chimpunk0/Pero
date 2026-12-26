@@ -1,6 +1,6 @@
 // @ts-expect-error -- Node.js is only available in tests.
 import { readFileSync } from "node:fs";
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   afterEach,
@@ -95,10 +95,11 @@ vi.mock("./components/MarkdownEditor", () => ({
     }
   >(function MockEditor({ value, onChange, title, onRename }, ref) {
     const [text, setText] = useState(value);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
     const key = title ?? value;
     editorRenders.set(key, (editorRenders.get(key) ?? 0) + 1);
     useImperativeHandle(ref, () => ({
-      focus: () => undefined,
+      focus: () => textareaRef.current?.focus(),
       find: () => undefined,
       revealLine,
       focusTitle: () => true,
@@ -117,6 +118,7 @@ vi.mock("./components/MarkdownEditor", () => ({
           />
         )}
         <textarea
+          ref={textareaRef}
           aria-label="Markdown source editor"
           value={text}
           onChange={(event) => {
@@ -155,7 +157,6 @@ vi.mock("./lib/platform", async () => {
     isTauri: vi.fn(() => false),
     isSecondaryWindow: vi.fn(() => false),
     hasBareWindow: vi.fn(() => false),
-    hasWindowBar: vi.fn(() => false),
     syncNativeMenu: vi.fn().mockResolvedValue(undefined),
     loadPreferences: vi.fn(),
     loadRecovery: vi.fn(),
@@ -166,6 +167,7 @@ vi.mock("./lib/platform", async () => {
     chooseSavePath: vi.fn(),
     readTextFile: vi.fn(),
     writeTextFile: vi.fn(),
+    trashFile: vi.fn(),
     listVault: vi.fn(),
     searchVault: vi.fn(),
     findVaultRoot: vi.fn(),
@@ -223,7 +225,6 @@ beforeEach(() => {
   vi.mocked(platform.isTauri).mockReturnValue(false);
   vi.mocked(platform.isSecondaryWindow).mockReturnValue(false);
   vi.mocked(platform.hasBareWindow).mockReturnValue(false);
-  vi.mocked(platform.hasWindowBar).mockReturnValue(false);
   vi.mocked(platform.loadRecovery).mockResolvedValue([]);
   vi.mocked(platform.persistRecovery).mockResolvedValue();
   vi.mocked(platform.loadPreferences).mockResolvedValue(DEFAULT_PREFERENCES);
@@ -675,17 +676,12 @@ describe("a window without title bar and menu bar", () => {
   });
 
   it.each([
-    ["bare window", "hasBareWindow", "q", {}],
-    ["bare window", "hasBareWindow", "W", { shiftKey: true }],
-    ["Windows bar", "hasWindowBar", "q", {}],
-    ["Windows bar", "hasWindowBar", "W", { shiftKey: true }],
+    ["q", {}],
+    ["W", { shiftKey: true }],
   ] as const)(
-    "handles window close hotkey in %s: %s",
-    async (_label, mode, key, more) => {
-      vi.mocked(platform.hasBareWindow).mockReturnValue(
-        mode === "hasBareWindow",
-      );
-      vi.mocked(platform.hasWindowBar).mockReturnValue(mode === "hasWindowBar");
+    "handles window close hotkey in bare window: %s",
+    async (key, more) => {
+      vi.mocked(platform.hasBareWindow).mockReturnValue(true);
       await renderReady();
       press(key, more);
       expect(native.close).toHaveBeenCalledOnce();
@@ -700,42 +696,21 @@ describe("a window without title bar and menu bar", () => {
       screen.getByRole("dialog", { name: "Command palette" }),
     ).toBeTruthy();
   });
-});
 
-describe("combined Windows menu and title bar", () => {
-  beforeEach(() => {
-    vi.mocked(platform.isTauri).mockReturnValue(true);
-    vi.mocked(platform.hasWindowBar).mockReturnValue(true);
-  });
-
-  it("shows the menu bar and window controls in one bar", async () => {
-    await renderReady();
-    const bar = document.querySelector<HTMLElement>(".window-bar")!;
-    expect(bar).toBeTruthy();
-    expect(within(bar).getByRole("menubar")).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Minimize" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Maximize" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Close" })).toBeTruthy();
-  });
-
-  it("opens menus, recent files submenu, and About from the menu bar", async () => {
-    disk["/notes/hello.md"] = "# Hello";
+  it("exposes About, Close window, and Quit in the command palette", async () => {
     const user = userEvent.setup();
-    await renderReady({
-      recentFiles: [{ path: "/notes/hello.md", name: "hello.md", openedAt: 1 }],
-    });
-    const menubar = screen.getByRole("menubar");
-    await user.click(within(menubar).getByRole("menuitem", { name: "File" }));
-    await user.click(screen.getByRole("menuitem", { name: "Open Recent" }));
-    await user.click(screen.getByRole("menuitem", { name: "hello.md" }));
-    await waitFor(() => expect(editor()).toHaveValue("# Hello"));
-
-    await user.click(within(menubar).getByRole("menuitem", { name: "Help" }));
-    await user.click(screen.getByRole("menuitem", { name: "About Pero" }));
+    await renderReady();
+    press("p");
+    await user.click(screen.getByRole("option", { name: "About Pero" }));
     expect(screen.getByRole("tab", { name: "About" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
+    fireEvent.click(button("Close settings"));
+
+    press("p");
+    await user.click(screen.getByRole("option", { name: "Close window" }));
+    expect(native.close).toHaveBeenCalledOnce();
   });
 });
 
@@ -1549,6 +1524,214 @@ describe("copy path", () => {
     );
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy path" }));
     expect(writeText).toHaveBeenLastCalledWith("/vault/Home.md");
+  });
+});
+
+describe("recent-tab switcher", () => {
+  beforeEach(() => {
+    disk["/notes/a.md"] = "alpha";
+    disk["/notes/b.md"] = "beta";
+    disk["/notes/c.md"] = "gamma";
+  });
+
+  it("opens on Ctrl+Tab with the most recently used tab first and switches on keyup", async () => {
+    await renderReady({
+      openFiles: ["/notes/a.md", "/notes/b.md", "/notes/c.md"],
+      activeFile: "/notes/c.md",
+    });
+    showTab("a");
+    showTab("b");
+    // Recency order is now: b (active), a (most recent other), c.
+    fireEvent.keyDown(window, { key: "Tab", code: "Tab", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Switch tab" });
+    const options = within(dialog).getAllByRole("option");
+    expect(options.map((el) => el.querySelector("span")?.textContent)).toEqual([
+      "a",
+      "c",
+      "b",
+    ]);
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+
+    // Stepping once moves to c, releasing Control activates it.
+    fireEvent.keyDown(window, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(options[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyUp(window, { key: "Control" });
+    expect(screen.queryByRole("dialog", { name: "Switch tab" })).toBeNull();
+    expect(editor()).toHaveValue("gamma");
+  });
+
+  it("cancels on Escape and supports classic tab-order cycling in Settings", async () => {
+    await renderReady({
+      openFiles: ["/notes/a.md", "/notes/b.md", "/notes/c.md"],
+      activeFile: "/notes/a.md",
+    });
+    fireEvent.keyDown(window, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: "Switch tab" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Switch tab" })).toBeNull();
+    expect(editor()).toHaveValue("alpha");
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tab order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+
+    fireEvent.keyDown(window, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(screen.queryByRole("dialog", { name: "Switch tab" })).toBeNull();
+    expect(editor()).toHaveValue("beta");
+  });
+
+  it("handles Shift+Tab, key repeat, blur cancel, swallows unrelated keys, and focuses unmounted tabs", async () => {
+    await renderReady({
+      openFiles: ["/notes/a.md", "/notes/b.md", "/notes/c.md"],
+      activeFile: "/notes/c.md",
+    });
+    // /notes/a.md has never been mounted yet.
+    fireEvent.keyDown(window, { key: "Tab", code: "Tab", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Switch tab" });
+    const options = within(dialog).getAllByRole("option");
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+
+    // An unrelated hotkey while the switcher is open must not close the tab.
+    fireEvent.keyDown(window, { key: "w", code: "KeyW", metaKey: true });
+    expect(tabs()).toEqual(["a", "b", "c"]);
+
+    // Repeated Tab steps forward, Shift+Tab steps backward.
+    fireEvent.keyDown(window, {
+      key: "Tab",
+      code: "Tab",
+      ctrlKey: true,
+      repeat: true,
+    });
+    expect(options[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(window, {
+      key: "Tab",
+      code: "Tab",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+
+    // Window blur cancels cleanly without switching.
+    fireEvent(window, new Event("blur"));
+    expect(screen.queryByRole("dialog", { name: "Switch tab" })).toBeNull();
+    expect(editor()).toHaveValue("gamma");
+
+    // Selecting an unmounted restored tab via pointerdown activates and focuses it.
+    fireEvent.keyDown(window, { key: "Tab", code: "Tab", ctrlKey: true });
+    const nextDialog = screen.getByRole("dialog", { name: "Switch tab" });
+    const firstOption = within(nextDialog).getAllByRole("option")[0];
+    fireEvent.pointerDown(firstOption, { button: 0 });
+    await waitFor(() => expect(editor()).toHaveValue("alpha"));
+    await waitFor(() => expect(document.activeElement).toBe(editor()));
+  });
+});
+
+describe("move to trash", () => {
+  beforeEach(() => {
+    vi.mocked(platform.isTauri).mockReturnValue(true);
+    vi.mocked(platform.trashFile).mockResolvedValue();
+    disk["/vault/Home.md"] = "home text";
+    disk["/vault/Projects/Garden.md"] = "garden text";
+  });
+
+  it("confirms, moves a single file to Trash, closes its tab, and never offers it for folders", async () => {
+    await renderReady({
+      vaultPath: "/vault",
+      openFiles: ["/vault/Home.md"],
+      activeFile: "/vault/Home.md",
+    });
+
+    // Folders do not show Move to Trash.
+    fireEvent.contextMenu(
+      await screen.findByRole("treeitem", { name: "Projects" }),
+    );
+    expect(
+      screen.queryByRole("menuitem", { name: "Move to Trash" }),
+    ).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Edit Home so the dialog warns about unsaved changes, then cancel first.
+    type("edited home");
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /Home/i }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Move to Trash" }),
+    );
+    const dialog = screen.getByRole("alertdialog", { name: "Move to Trash?" });
+    expect(dialog).toHaveTextContent(/Home\.md/);
+    expect(dialog).toHaveTextContent(/Unsaved changes/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(platform.trashFile).not.toHaveBeenCalled();
+
+    // Confirm moving to Trash.
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Move to Trash" }),
+    );
+    const confirmDialog = screen.getByRole("alertdialog", {
+      name: "Move to Trash?",
+    });
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Move to Trash" }),
+    );
+    await waitFor(() =>
+      expect(platform.trashFile).toHaveBeenCalledWith(
+        "/vault/Home.md",
+        "revision of home text",
+      ),
+    );
+    expect(tabs()).toEqual(["Untitled"]);
+  });
+
+  it("keeps the tab open and reports an error when trashing fails", async () => {
+    vi.mocked(platform.trashFile).mockRejectedValueOnce(
+      new Error("The file changed on disk after you opened it."),
+    );
+    await renderReady({
+      openFiles: ["/vault/Home.md"],
+      activeFile: "/vault/Home.md",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Move to Trash" }),
+    );
+    const dialog = screen.getByRole("alertdialog", { name: "Move to Trash?" });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Move to Trash" }),
+    );
+    expect(
+      await screen.findByText(/The file changed on disk after you opened it/),
+    ).toBeTruthy();
+    expect(tabs()).toEqual(["Home"]);
+  });
+
+  it("keeps edits as an unsaved note if text changes while trashing is pending", async () => {
+    let finishTrash!: () => void;
+    vi.mocked(platform.trashFile).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishTrash = resolve;
+        }),
+    );
+    await renderReady({
+      openFiles: ["/vault/Home.md"],
+      activeFile: "/vault/Home.md",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Move to Trash" }),
+    );
+    const dialog = screen.getByRole("alertdialog", { name: "Move to Trash?" });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Move to Trash" }),
+    );
+    await waitFor(() => expect(platform.trashFile).toHaveBeenCalledOnce());
+    // Workspace is inert while trashing, and even a programmatic edit is preserved.
+    expect(document.querySelector(".workspace")).toHaveAttribute("inert");
+    type("saved at last second");
+    await act(async () => finishTrash());
+    await waitFor(() => expect(editor()).toHaveValue("saved at last second"));
+    expect(tabs()).toEqual(["Home (unsaved changes)"]);
   });
 });
 

@@ -1,5 +1,10 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { KnownVault, Preferences, ThemePreference } from "../types";
+import type {
+  KnownVault,
+  Preferences,
+  TabCycling,
+  ThemePreference,
+} from "../types";
 import { About } from "./About";
 import { HotkeySettings, type NamedCommand } from "./HotkeySettings";
 import { Icon } from "./Icon";
@@ -13,6 +18,7 @@ type Settings = Pick<
   | "writingWidth"
   | "autoSave"
   | "openInNewTab"
+  | "tabCycling"
   | "ribbonOpen"
   | "hotkeys"
   | "addedVaults"
@@ -31,6 +37,11 @@ const THEMES: [ThemePreference, "sun" | "moon" | "monitor", string][] = [
   ["light", "sun", "Light"],
   ["dark", "moon", "Dark"],
   ["system", "monitor", "System"],
+];
+
+const TAB_CYCLINGS: [TabCycling, string][] = [
+  ["recent", "Recent"],
+  ["order", "Tab order"],
 ];
 
 function SwitchSetting({
@@ -276,6 +287,30 @@ export const SettingsDialog = memo(function SettingsDialog({
                     checked={settings.openInNewTab}
                     onChange={(openInNewTab) => onChange({ openInNewTab })}
                   />
+                  <div className="setting">
+                    <div>
+                      <h3>Tab cycling</h3>
+                      <p>
+                        Recent shows a popup ordered by your most recently used
+                        tabs. Tab order steps through tabs left to right.
+                      </p>
+                    </div>
+                    <div
+                      className="segmented"
+                      role="group"
+                      aria-label="Tab cycling"
+                    >
+                      {TAB_CYCLINGS.map(([value, name]) => (
+                        <button
+                          key={value}
+                          aria-pressed={settings.tabCycling === value}
+                          onClick={() => onChange({ tabCycling: value })}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </>
               )}
               {section === "Obsidian" && (

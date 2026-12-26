@@ -16,73 +16,6 @@
   align-self: stretch;
 }
 
-/* Windows title bar: menu bar and window buttons in one bar. */
-
-.window-frame {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-.window-frame > .app-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  height: auto;
-}
-.window-bar {
-  flex: 0 0 var(--top-bar-height);
-  display: flex;
-  align-items: center;
-  padding-left: 10px;
-  background: var(--background-sidebar);
-  user-select: none;
-  -webkit-user-select: none;
-}
-.window-icon {
-  flex: none;
-  margin-right: 6px;
-  border-radius: 3px;
-}
-.window-menubar {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  gap: 1px;
-}
-.window-menu-button {
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--text-muted);
-  background: none;
-  font: inherit;
-  font-size: 12.5px;
-}
-.window-menu-button:not(:disabled):hover,
-.window-menu-button[aria-expanded="true"] {
-  color: var(--text-normal);
-  background: var(--hover);
-}
-.window-bar .window-buttons {
-  position: static;
-  height: 100%;
-  gap: 0;
-}
-.window-bar .window-buttons button {
-  width: 46px;
-  height: 100%;
-  border-radius: 0;
-  color: var(--text-muted);
-}
-.window-bar .window-buttons button:not(:disabled):hover {
-  color: var(--text-normal);
-  background: var(--hover);
-}
-.window-bar .window-buttons .window-close:not(:disabled):hover {
-  color: #ffffff;
-  background: #c42b1c;
-}
-
 /* Ribbon and sidebar */
 
 .left-pane {
@@ -131,7 +64,7 @@
 .has-traffic-lights > .center:first-child .tab-bar {
   padding-left: 82px;
 }
-/* On Linux, Pero draws the window buttons, above whatever is in the corner. */
+/* On Linux and Windows, Pero draws the window buttons above the top-right corner. */
 .window-buttons {
   position: fixed;
   z-index: 10;
@@ -141,6 +74,10 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.window-buttons .window-close:not(:disabled):hover {
+  color: #ffffff;
+  background: #c42b1c;
 }
 .has-window-buttons > .center:not(:has(+ .outline-pane)) .tab-bar {
   padding-right: 108px;

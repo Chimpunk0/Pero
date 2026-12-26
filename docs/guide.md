@@ -32,8 +32,9 @@
 - Unsaved text is never replaced. Another note opens in its own tab, and closing asks first.
 - Saving never overwrites a version changed by another app.
 - Recovery drafts bring back unsaved text after a crash.
+- Individual files can be moved to the system Trash after confirmation, with a revision check when the file is open in a tab so changes made elsewhere are not discarded unseen.
 
-Pero only reads your folders. The single thing it writes is the file you save. Renaming, moving, and deleting notes are left to Obsidian and Finder, because Obsidian also updates the links that point to them.
+Pero never permanently deletes files or removes folders. Renaming and moving notes are still left to Obsidian and Finder, because Obsidian updates the links that point to them.
 
 ## Shortcuts
 
@@ -55,7 +56,9 @@ Pero only reads your folders. The single thing it writes is the file you save. R
 | Sidebar / outline             | `⌥⌘S` / `⌥⌘O`       |
 | Bold, italic, link, checkbox  | `⌘B` `⌘I` `⌘K` `⌘L` |
 
-The full list is in Settings → Hotkeys, where almost all of them can be changed: press a hotkey, then the new keys. On Windows and Linux, use Ctrl instead of ⌘. The menu bar contains the most common commands too. On Linux, Pero has no menu bar: every command is in the command palette (Ctrl+P), and the most common ones are in the menu with the three dots.
+The full list is in Settings → Hotkeys, where almost all of them can be changed: press a hotkey, then the new keys. On Windows and Linux, use Ctrl instead of ⌘. On macOS, the menu bar contains the most common commands too. On Windows and Linux, Pero has no menu bar: every command is in the command palette (Ctrl+P), and the most common ones are in the menu with the three dots.
+
+`Ctrl+Tab` opens a quick popup ordered by your most recently used tabs; release `Ctrl` to switch, or switch to left-to-right cycling under Settings → Editor → _Tab cycling_.
 
 A click on a link opens the note, and `⌘`-click opens it in a new tab. While a link shows its Markdown, a plain click only moves the cursor. Tags in Live always need `⌘`-click.
 

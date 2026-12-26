@@ -324,7 +324,7 @@ Decisions:
 - **Only a note without a file can be renamed.** Renaming a file would break the links to it.
 - **Every tab owns its text.** Opening a note never replaces unsaved edits, so New and Open no longer need to ask. Closing a tab or the window still does.
 - **A clean note follows the file on disk.** This keeps Pero in step with Obsidian. A note with unsaved edits always asks.
-- **Rust reads folders and never changes them.** The only writes are saved notes, preferences, and recovery drafts. Renaming, moving, and deleting stay in Obsidian, which also repairs the links.
+- **Rust keeps file changes narrow and safe.** It writes saved notes, preferences, and recovery drafts, and can move a single file (never a folder) to the system Trash after confirmation and a revision check. Renaming and moving stay in Obsidian, which repairs links.
 - **`⌘O` opens the quick switcher and `⌘W` closes a tab**, as in Obsidian. Open File moved to `⇧⌘O`, Close Window to `⇧⌘W`.
 - **Automatic saving is off by default**, because Pero also opens files outside of vaults.
 - **Text and code are plain files.** They get syntax highlighting, line numbers, and nothing else: no Live or Preview mode, no note links, and none of the tools of a programming environment. Languages load on demand, so they do not slow down the start.
@@ -381,5 +381,5 @@ Pero looks a lot like Obsidian. This experiment (branch `experiment/frosted-side
 - The blur always comes from the system, never from CSS. The system does it on the graphics chip, and turns it off when the user asked for less transparency.
 - The tab bar is gray, and the open tab has the color of the page below it.
 - The glass can be turned off in the settings. The system then stops blurring, so nothing is drawn in vain.
-- On Linux, the window has no title bar and no menu bar. Pero draws the window buttons in the top right corner, and the empty parts of the top bar move the window. GTK still draws the shadow and lets the edges change the size. Commands that were only in the menu bar are now in the command palette.
+- On Linux and Windows, the window has no menu bar. Pero draws the window buttons in the top right corner, and the empty parts of the top bar move the window. Commands that were only in the menu bar are in the command palette and the three-dots menu.
 - Without a system blur, the surface below the sheet is a plain gray. See-through but sharp would be hard to read.

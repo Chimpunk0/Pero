@@ -46,6 +46,15 @@ async fn write_text_file(
 }
 
 #[tauri::command]
+async fn trash_file(path: String, expected_revision: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        document::trash_file(&path, expected_revision.as_deref())
+    })
+    .await
+    .map_err(|error| format!("The file task could not be completed: {error}"))?
+}
+
+#[tauri::command]
 fn file_exists(path: PathBuf) -> bool {
     path.exists()
 }
@@ -370,6 +379,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,
+            trash_file,
             file_exists,
             load_preferences,
             save_preferences,

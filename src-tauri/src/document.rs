@@ -274,6 +274,54 @@ pub fn write(
     document_from_path(&path, contents.to_string(), revision_for_bytes(&bytes))
 }
 
+fn trash_with(
+    path: &Path,
+    expected_revision: Option<&str>,
+    mover: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "The file was not found. It may have already been moved or deleted.".to_string()
+        } else {
+            format!("Could not inspect the file: {error}")
+        }
+    })?;
+    if metadata.is_dir()
+        || (metadata.file_type().is_symlink()
+            && fs::metadata(path).is_ok_and(|target| target.is_dir()))
+    {
+        return Err("Pero only deletes individual files, not folders.".into());
+    }
+    if !metadata.file_type().is_symlink() {
+        if let Some(expected) = expected_revision {
+            let current = fs::read(path)
+                .map_err(|error| format!("Could not verify the current file: {error}"))?;
+            if revision_for_bytes(&current) != expected {
+                return Err(
+                    "The file changed on disk after you opened it. It was not moved to the Trash."
+                        .into(),
+                );
+            }
+        }
+    }
+    mover(path)
+}
+
+/// Moves a single file (never a folder) to the system Trash.
+pub fn trash_file(path: &str, expected_revision: Option<&str>) -> Result<(), String> {
+    trash_with(Path::new(path), expected_revision, |target| {
+        let mut context = trash::TrashContext::default();
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            context.set_delete_method(DeleteMethod::NsFileManager);
+        }
+        context
+            .delete(target)
+            .map_err(|error| format!("Could not move the file to the Trash: {error}"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,5 +535,63 @@ mod tests {
         let error = write(path.to_str().unwrap(), &largest, None).unwrap_err();
         assert!(error.contains("16 MB"));
         assert_eq!(fs::read_to_string(path).unwrap(), "\u{feff}small");
+    }
+
+    #[test]
+    fn trash_refuses_folders_missing_files_and_stale_revisions() {
+        let directory = tempdir().unwrap();
+        let subfolder = directory.path().join("notes");
+        fs::create_dir(&subfolder).unwrap();
+        assert!(trash_with(&subfolder, None, |_| Ok(()))
+            .unwrap_err()
+            .contains("not folders"));
+
+        let missing = directory.path().join("missing.md");
+        assert!(trash_with(&missing, None, |_| Ok(()))
+            .unwrap_err()
+            .contains("not found"));
+
+        let note = directory.path().join("note.md");
+        fs::write(&note, "original").unwrap();
+        let opened = read(note.to_str().unwrap()).unwrap();
+        fs::write(&note, "changed outside").unwrap();
+        assert!(trash_with(&note, Some(&opened.revision), |_| Ok(()))
+            .unwrap_err()
+            .contains("changed on disk"));
+
+        let latest = read(note.to_str().unwrap()).unwrap();
+        let mut trashed = None;
+        trash_with(&note, Some(&latest.revision), |target| {
+            trashed = Some(target.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(trashed.as_deref(), Some(note.as_path()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trash_targets_symlink_instead_of_its_target_and_rejects_dir_links() {
+        let directory = tempdir().unwrap();
+        let original = directory.path().join("original.md");
+        fs::write(&original, "keep me").unwrap();
+        let file_link = directory.path().join("alias.md");
+        std::os::unix::fs::symlink(&original, &file_link).unwrap();
+
+        let mut trashed = None;
+        trash_with(&file_link, None, |target| {
+            trashed = Some(target.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(trashed.as_deref(), Some(file_link.as_path()));
+
+        let subfolder = directory.path().join("folder");
+        fs::create_dir(&subfolder).unwrap();
+        let dir_link = directory.path().join("folder-link");
+        std::os::unix::fs::symlink(&subfolder, &dir_link).unwrap();
+        assert!(trash_with(&dir_link, None, |_| Ok(()))
+            .unwrap_err()
+            .contains("not folders"));
     }
 }

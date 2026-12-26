@@ -2,6 +2,7 @@ import type { Hotkeys } from "./lib/shortcuts";
 
 export type ViewMode = "source" | "live" | "split" | "preview";
 export type ThemePreference = "system" | "light" | "dark";
+export type TabCycling = "recent" | "order";
 export type LineSeparator = "\n" | "\r\n" | "\r";
 
 export interface RecentFile {
@@ -25,6 +26,8 @@ export interface Preferences {
   autoSave: boolean;
   /** Opens files from outside Pero in a new tab of an existing window. */
   openInNewTab: boolean;
+  /** How Ctrl+Tab moves between open tabs. */
+  tabCycling: TabCycling;
   /** The narrow bar with buttons at the left edge. */
   ribbonOpen: boolean;
   /** Only the hotkeys that differ from the standard ones. */

@@ -7,10 +7,8 @@ import { Icon } from "./Icon";
 /** Minimize, maximize, and close, for a window without a system title bar. */
 export function WindowButtons({
   onError,
-  iconSize = 16,
 }: {
   onError: (message: string) => void;
-  iconSize?: number;
 }) {
   const [maximized, setMaximized] = useState(false);
 
@@ -43,7 +41,7 @@ export function WindowButtons({
         void action().catch((cause) => onError(getErrorMessage(cause)))
       }
     >
-      <Icon name={icon} size={iconSize} />
+      <Icon name={icon} size={16} />
     </button>
   );
 

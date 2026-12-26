@@ -22,13 +22,15 @@ import {
 } from "./components/SettingsDialog";
 import { StatusBar } from "./components/StatusBar";
 import { TabBar } from "./components/TabBar";
+import { TabSwitcher } from "./components/TabSwitcher";
+import { TrashDialog } from "./components/TrashDialog";
 import { UnsavedDialog } from "./components/UnsavedDialog";
 import { ViewHeader } from "./components/ViewHeader";
-import { WindowBar } from "./components/WindowBar";
 import { WindowButtons } from "./components/WindowButtons";
 import { useDocuments } from "./hooks/useDocuments";
 import { usePreferences } from "./hooks/usePreferences";
 import { useDraftWriting, useRecovery } from "./hooks/useRecovery";
+import { useTabSwitcher } from "./hooks/useTabSwitcher";
 import { useVault } from "./hooks/useVault";
 import {
   buildModeMenu,
@@ -36,11 +38,9 @@ import {
   buildRowMenu,
   buildTabMenu,
   buildVaultMenu,
-  buildWindowMenus,
   FORMAT_NAMES,
   hotkeyLabel,
   REVEAL_LABEL,
-  runEditorEdit,
   VIEW_MODES,
   type CommandEntry,
 } from "./lib/appMenus";
@@ -65,7 +65,6 @@ import {
   findVaultRoot,
   glassAtStart,
   hasBareWindow,
-  hasWindowBar,
   isSecondaryWindow,
   isTauri,
   listObsidianVaults,
@@ -91,6 +90,7 @@ import {
   isDirty,
   isNote,
   isPristine,
+  recentTabs,
   toTransferredTab,
   type NoteTab,
 } from "./lib/tabs";
@@ -804,6 +804,12 @@ function App() {
       available: active.path !== null,
     },
     {
+      id: "delete-file",
+      name: "Move to Trash",
+      run: () => void trashPath(active.path!, active.name),
+      available: isTauri() && active.path !== null,
+    },
+    {
       id: "reveal",
       name: REVEAL_LABEL,
       run: () => attempt(revealInFinder(active.path!)),
@@ -820,14 +826,38 @@ function App() {
       name: "Open settings",
       run: () => openSettings("Appearance"),
     },
+    {
+      id: "about",
+      name: "About Pero",
+      run: () => openSettings("About"),
+    },
+    {
+      id: "close-window",
+      name: "Close window",
+      run: () => attempt(getCurrentWindow().close()),
+      available: isTauri(),
+    },
+    {
+      id: "quit",
+      name: "Quit Pero",
+      run: () => attempt(quitApp()),
+      available: isTauri(),
+    },
   ];
   const commandById = new Map(commands.map((entry) => [entry.id, entry]));
+
+  function trashPath(path: string, name: string) {
+    return documents.trash(path, name).then((removed) => {
+      if (removed) setPendingVisit({ id: documents.stateRef.current.activeId });
+    });
+  }
 
   function run(id: string) {
     if (!ready || documents.busyRef.current) return;
     // Close everything that could cover the result of the command.
     setMenu(null);
-    if (id !== "settings") setSettingsOpen(false);
+    tabSwitcherRef.current.cancel();
+    if (id !== "settings" && id !== "about") setSettingsOpen(false);
     if (id !== "switcher" && id !== "palette") setPalette(null);
     if (id.startsWith("recent:"))
       void visit(id.slice("recent:".length), { newTab: true });
@@ -853,16 +883,55 @@ function App() {
   const runFromRef = useRef(runFrom);
   runFromRef.current = runFrom;
 
+  const recentOpenTabs = useMemo(() => recentTabs(state), [state]);
+  const tabSwitcher = useTabSwitcher({
+    tabs: recentOpenTabs,
+    hotkeys,
+    onCommit: (id) => {
+      documents.activate(id);
+      setPendingVisit({ id });
+    },
+    onCancel: () =>
+      setPendingVisit({ id: documents.stateRef.current.activeId }),
+  });
+  const tabSwitcherRef = useRef(tabSwitcher);
+  tabSwitcherRef.current = tabSwitcher;
+  const cancelTabSwitcher = useStable(() =>
+    tabSwitcherRef.current.cancel(true),
+  );
+  const tabCyclingRef = useRef(preferences.tabCycling);
+  tabCyclingRef.current = preferences.tabCycling;
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
+
   useEffect(() => {
     if (recordingHotkey) return;
     const press = (event: KeyboardEvent) => {
+      if (tabSwitcherRef.current.onKeyDown(event)) return;
       const command =
         commandFor(event, hotkeys) ??
-        (hasBareWindow() || hasWindowBar() ? windowCommandFor(event) : null);
+        (hasBareWindow() ? windowCommandFor(event) : null);
       if (!command) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
+      if (
+        (command === "next-tab" || command === "previous-tab") &&
+        tabCyclingRef.current === "recent" &&
+        !blockedRef.current &&
+        !documents.busyRef.current
+      ) {
+        setMenu(null);
+        setSettingsOpen(false);
+        setPalette(null);
+        if (
+          tabSwitcherRef.current.start(
+            command === "next-tab" ? 1 : -1,
+            hotkeys[command],
+          )
+        )
+          return;
+      }
       // Bold and the like belong to the note, not to a search field.
       const isFormat = (FORMATS as readonly string[]).includes(command);
       const focused = document.activeElement;
@@ -876,7 +945,7 @@ function App() {
     window.addEventListener("keydown", press, { capture: true });
     return () =>
       window.removeEventListener("keydown", press, { capture: true });
-  }, [hotkeys, recordingHotkey]);
+  }, [hotkeys, recordingHotkey, documents.busyRef]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -921,20 +990,6 @@ function App() {
 
   const menuHelpers = { byId: commandById, hotkeys, run, attempt };
 
-  const windowMenus = hasWindowBar()
-    ? buildWindowMenus(menuHelpers, {
-        mode,
-        ribbonOpen: preferences.ribbonOpen,
-        blocked,
-        nothingToSave,
-        recentFiles,
-        visitRecent: (path) => void visit(path, { newTab: true }),
-        runEdit: (action) =>
-          runEditorEdit(action, panesRef.current.get(active.id)),
-        openSettings,
-      })
-    : [];
-
   // App renders on every key; these stable callbacks let memoized children skip it.
   const onOpenFolder = useStable((path: string) => void openFolder(path));
   const onOpenFile = useStable(
@@ -956,6 +1011,7 @@ function App() {
           onOpenNewTab: (path) => void visit(path, { newTab: true }),
           onCreateInFolder: (folder) => createNote({ folder }),
           onOpenInObsidian: showInObsidian,
+          onTrash: (path, name) => void trashPath(path, name),
           attempt,
         },
       ),
@@ -985,6 +1041,7 @@ function App() {
         {
           onClose: (ids) => void documents.close(ids),
           onMoveToNewWindow: (target) => void moveTabToNewWindow(target),
+          onTrash: (path, name) => void trashPath(path, name),
           attempt,
         },
       ),
@@ -1031,10 +1088,13 @@ function App() {
       ? shortFolder(active.path)
       : folderOf(relativePath).split("/").filter(Boolean).join(" / ")
     : "";
-  const covered = documents.question ? true : undefined;
+  const covered =
+    documents.question || documents.trashQuestion || documents.trashing
+      ? true
+      : undefined;
   const tauri = isTauri();
 
-  const shell = (
+  return (
     <main
       className={`app-shell${tauri && isMac ? " has-traffic-lights" : ""}${hasBareWindow() ? " has-window-buttons" : ""}`}
       aria-busy={documents.busy}
@@ -1251,13 +1311,35 @@ function App() {
           }}
         />
       )}
+      {tabSwitcher.session && (
+        <TabSwitcher
+          items={tabSwitcher.session.items}
+          selected={tabSwitcher.session.selected}
+          activeId={state.activeId}
+          modifier={tabSwitcher.session.modifier}
+          detailFor={(tab) => {
+            if (!tab.path) return "";
+            const rel = relativeTo(vault.vault, tab.path);
+            return rel === null ? shortFolder(tab.path) : folderOf(rel);
+          }}
+          onSelect={tabSwitcher.select}
+          onChoose={tabSwitcher.choose}
+          onCancel={cancelTabSwitcher}
+        />
+      )}
       {menu && <Menu menu={menu} onClose={() => setMenu(null)} />}
       <SettingsDialog
         open={settingsOpen}
         initialSection={settingsSection}
         settings={preferences}
         hasGlass={glassAtStart() !== null}
-        commands={settingsOpen ? commands : EMPTY_COMMANDS}
+        commands={
+          settingsOpen
+            ? commands.filter(
+                ({ id }) => id !== "close-window" && id !== "quit",
+              )
+            : EMPTY_COMMANDS
+        }
         foundVaults={foundVaults}
         onChange={setPreference}
         onAddVault={onAddVault}
@@ -1270,21 +1352,13 @@ function App() {
           onAnswer={documents.answer}
         />
       )}
+      {documents.trashQuestion && (
+        <TrashDialog
+          question={documents.trashQuestion}
+          onAnswer={documents.answerTrash}
+        />
+      )}
     </main>
-  );
-
-  if (!hasWindowBar()) return shell;
-  return (
-    <div className="window-frame">
-      <WindowBar
-        menus={windowMenus}
-        activeMenu={menu?.source ?? null}
-        disabled={blocked || Boolean(covered)}
-        onOpenMenu={setMenu}
-        onError={setError}
-      />
-      {shell}
-    </div>
   );
 }
 

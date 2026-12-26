@@ -84,7 +84,7 @@ The app itself does not require an Obsidian installation and never changes a vau
 
 Rust (`src-tauri/src/`) does everything that touches the disk:
 
-- `document.rs` — validated reads, conflict detection, atomic writes.
+- `document.rs` — validated reads, conflict detection, atomic writes, and single-file Move to Trash.
 - `vault.rs`, `search.rs` — lists a folder, finds Obsidian vaults, and searches notes and `#tags`. Read-only.
 - `opened.rs` — files and tabs handed to a window from Finder, drops, CLI, or another window.
 - `preferences.rs` and `recovery.rs` — settings, the last session, and per-window recovery drafts.
@@ -98,7 +98,8 @@ TypeScript (`src/`) draws the window:
 - `hooks/useDocuments.ts` — every open note: opening, saving, closing, reopening, and outside changes. Read this first to see how text is kept safe.
 - `hooks/usePreferences.ts`, `hooks/useVault.ts`, `hooks/useRecovery.ts` — settings and theme sync, the open folder, and recovery drafts.
 - `components/AppSidebar.tsx`, `components/ViewHeader.tsx`, `components/AppBanners.tsx`, `components/StatusBar.tsx` — the chrome around the note.
-- `components/WindowBar.tsx`, `components/WindowButtons.tsx` — the combined menu and title bar on Windows, and minimize, maximize, and close on Linux and Windows.
+- `components/WindowButtons.tsx` — minimize, maximize, and close on Linux and Windows.
+- `components/TabSwitcher.tsx`, `hooks/useTabSwitcher.ts` — `Ctrl+Tab` recent-tab popup switcher.
 - `components/MarkdownEditor.tsx` — the editor, made with CodeMirror.
 - `components/livePreview.ts` — Live mode. It has two parts: `liveBlocks.ts` draws tables, pictures, and other blocks in the whole note, and `liveInline.ts` formats the text on the screen. `liveWidgets.ts` contains what they draw.
 - `lib/languages.ts` — picks the syntax highlighting for a file. Each language is loaded only when it is needed.

@@ -38,8 +38,12 @@ export type CommandId =
   | "toggle-outline"
   | "toggle-ribbon"
   | "settings"
+  | "about"
+  | "close-window"
+  | "quit"
   | "clear-recent"
   | "copy-path"
+  | "delete-file"
   | "reveal"
   | "open-in-obsidian"
   | FormatId

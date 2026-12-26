@@ -4,6 +4,12 @@ Pero is a lightweight companion to Obsidian: open, read and edit any Markdown fi
 
 It is built with Tauri, Rust, React, and CodeMirror.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png" />
+  <img alt="Pero showing a Markdown note in Live mode with the folder sidebar open" src="docs/screenshot-light.png" />
+</picture>
+
 ## What works
 
 **Opening files**

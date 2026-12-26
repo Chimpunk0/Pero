@@ -106,7 +106,7 @@ export function SearchPane({
                     hit.path,
                     match.line,
                     searched.trim(),
-                    event.metaKey || event.ctrlKey,
+                    !(event.metaKey || event.ctrlKey),
                   )
                 }
               >

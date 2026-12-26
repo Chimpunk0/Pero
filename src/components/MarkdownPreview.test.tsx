@@ -52,3 +52,44 @@ it("shows the note title and says when a note is empty", () => {
   expect(screen.getByText("Plan")).toHaveClass("inline-title");
   expect(screen.getByText("This note is empty.")).toBeTruthy();
 });
+
+it("toggles task checkboxes and reverts if the edit is rejected", () => {
+  const onToggleTask = vi.fn(() => true);
+  render(
+    <MarkdownPreview
+      content={"- [ ] Buy milk\n- [x] Walk dog"}
+      onToggleTask={onToggleTask}
+    />,
+  );
+  const [first, second] = screen.getAllByRole("checkbox");
+  expect(first).not.toBeDisabled();
+  fireEvent.click(first);
+  expect(onToggleTask).toHaveBeenCalledWith(2, true);
+  expect(first.closest("li")).toHaveClass("task-complete");
+
+  onToggleTask.mockReturnValueOnce(false);
+  fireEvent.click(second);
+  expect(onToggleTask).toHaveBeenCalledWith(17, false);
+  expect(second).toBeChecked();
+});
+
+it("restores keyboard focus to the toggled checkbox after re-rendering", () => {
+  const { rerender } = render(
+    <MarkdownPreview
+      content={"- [ ] First\n- [ ] Second"}
+      onToggleTask={() => true}
+    />,
+  );
+  const [first] = screen.getAllByRole("checkbox");
+  first.focus();
+  expect(document.activeElement).toBe(first);
+  rerender(
+    <MarkdownPreview
+      content={"- [x] First\n- [ ] Second"}
+      onToggleTask={() => true}
+    />,
+  );
+  const [updatedFirst] = screen.getAllByRole("checkbox");
+  expect(updatedFirst).toBeChecked();
+  expect(document.activeElement).toBe(updatedFirst);
+});

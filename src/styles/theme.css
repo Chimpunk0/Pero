@@ -84,6 +84,7 @@
   --background: #1e1e1e;
   --background-alt: #242424;
   --background-side: #262626;
+  --background-sidebar: #2e2e2e;
   --background-raised: #2a2a2a;
   --background-field: #1b1b1b;
   --border: #363636;
@@ -140,14 +141,19 @@
 :root[data-glass="clear"] {
   background: color-mix(in srgb, var(--background-side) 78%, transparent);
 }
+/* Opaque dark sidebars are lighter than the page, so faint labels need a bit more contrast. */
+:root[data-theme="dark"]:not([data-glass])
+  :is(.left-pane, .sidebar, .ribbon, .outline-pane) {
+  --text-faint: #8a8a8a;
+}
 /* Gray text needs a bit more contrast on glass than on a plain surface. */
-[data-glass] :is(.sidebar, .ribbon, .outline-pane, .window-bar) {
+[data-glass] :is(.left-pane, .sidebar, .ribbon, .outline-pane, .window-bar) {
   --border: rgb(0 0 0 / 10%);
   --text-muted: #474747;
   --text-faint: #737373;
 }
 [data-glass][data-theme="dark"]
-  :is(.sidebar, .ribbon, .outline-pane, .window-bar) {
+  :is(.left-pane, .sidebar, .ribbon, .outline-pane, .window-bar) {
   --border: rgb(255 255 255 / 11%);
   --text-muted: #c6c6c6;
   --text-faint: #959595;

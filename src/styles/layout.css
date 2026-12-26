@@ -83,23 +83,29 @@
   background: #c42b1c;
 }
 
-/* Ribbon */
+/* Ribbon and sidebar */
 
+.left-pane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--background-sidebar);
+}
+.left-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
 .ribbon {
   position: relative;
   flex: 0 0 44px;
+  width: 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding-bottom: 10px;
+  padding: 6px 0 10px;
   background: var(--background-sidebar);
-}
-/* This corner belongs to the top bar. The ribbon only starts below it. */
-.ribbon-top {
-  flex: 0 0 var(--top-bar-height);
-  align-self: stretch;
-  margin-bottom: 6px;
 }
 
 /* Sidebar */
@@ -107,6 +113,7 @@
 .sidebar {
   position: relative;
   flex: 0 0 var(--sidebar-width, 270px);
+  width: var(--sidebar-width, 270px);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -120,13 +127,9 @@
   padding: 0 8px;
 }
 /* Whatever comes first makes room for the window buttons of macOS. */
-.has-traffic-lights > .sidebar .sidebar-header,
+.has-traffic-lights > .left-pane .sidebar-header,
 .has-traffic-lights > .center:first-child .tab-bar {
   padding-left: 82px;
-}
-.has-traffic-lights > .ribbon + .sidebar .sidebar-header,
-.has-traffic-lights > .ribbon + .center .tab-bar {
-  padding-left: 38px;
 }
 /* On Linux, Pero draws the window buttons, above whatever is in the corner. */
 .window-buttons {
@@ -147,10 +150,10 @@
   min-width: 40px;
 }
 /* Next to the sidebar, the first tab fills the rounded corner of the sheet. */
-.sidebar + .center .tab-bar {
+.left-pane + .center .tab-bar {
   padding-left: 0;
 }
-.sidebar + .center .tab-list {
+.left-pane + .center .tab-list {
   border-left: 0;
   border-top-left-radius: var(--sheet-radius);
 }
@@ -382,6 +385,28 @@
   flex-direction: column;
   background: var(--background);
   box-shadow: var(--sheet-shadow);
+}
+/* When the ribbon sits below the tab bar, let frosted glass show through it. */
+.center.has-inline-ribbon {
+  background: transparent;
+}
+.center-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.center-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.center.has-inline-ribbon .center-main {
+  background: var(--background);
+  border-left: 1px solid var(--border);
+}
+.center.has-inline-ribbon:has(+ .outline-pane) .center-main {
+  border-bottom-right-radius: var(--sheet-radius);
 }
 /* Rounded where a sidebar is next to it. The other corners are the window's. */
 .center:not(:first-child) {

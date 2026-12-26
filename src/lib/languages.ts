@@ -9,6 +9,7 @@ import { languages } from "@codemirror/language-data";
 
 /** Endings CodeMirror does not know, and a similar one that it does. */
 const SIMILAR = new Map([
+  ["base", "yaml"],
   ["zsh", "sh"],
   ["jsonc", "json"],
   ["json5", "json"],

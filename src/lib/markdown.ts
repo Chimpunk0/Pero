@@ -1,3 +1,4 @@
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import katex from "katex";
@@ -6,6 +7,7 @@ import { decodeAddress, noteAddress } from "./noteLinks";
 import {
   escapeHtml,
   findTag,
+  obsidianMarkdown,
   readObsidianInline,
   readTag,
   type ObsidianInline,
@@ -94,6 +96,9 @@ marked.use({
     },
   ],
   renderer: {
+    checkbox({ checked }) {
+      return `<input type="checkbox" disabled="" data-gfm-task=""${checked ? ' checked=""' : ""}>`;
+    },
     blockquote(token) {
       const callout = /^\[!([\w-]+)\]([+-])?[^\S\n]*([^\n]*)(?:\n|$)/.exec(
         token.text,
@@ -117,8 +122,44 @@ marked.setOptions({
 interface RenderOptions {
   /** Show the YAML block at the top of a note as a list of properties. */
   properties?: boolean;
+  /** Enable clicking rendered task checkboxes to toggle their Markdown. */
+  interactiveTasks?: boolean;
   linkExists?: (link: string) => boolean;
   cachedImage?: (source: string) => string | undefined;
+}
+
+const taskParser = markdown({
+  base: markdownLanguage,
+  extensions: [obsidianMarkdown],
+}).language.parser;
+
+function findTaskMarkers(
+  markdown: string,
+  stripFrontmatter: boolean,
+): { from: number; checked: boolean }[] {
+  // CodeMirror normalizes all line breaks to "\n", so offsets must match it.
+  const normalized = markdown.replace(/\r\n?/g, "\n");
+  const front = stripFrontmatter ? frontmatterLength(normalized) : 0;
+  const bodyStart = front + (front > 0 && normalized[front] === "\n" ? 1 : 0);
+  const body = normalized.slice(bodyStart);
+  const markers: { from: number; checked: boolean }[] = [];
+  taskParser.parse(body).iterate({
+    enter(node) {
+      if (node.name !== "TaskMarker") return;
+      const text = body.slice(node.from, node.to);
+      if (!/^\[[ xX]\]$/.test(text)) return;
+      // Marked only turns a task marker into a checkbox when text follows on
+      // the same line, so skip empty markers like "- [ ] " to keep counts aligned.
+      const lineEnd = body.indexOf("\n", node.to);
+      const rest = body.slice(node.to, lineEnd < 0 ? body.length : lineEnd);
+      if (!/^[ \t]+\S/.test(rest)) return;
+      markers.push({
+        from: bodyStart + node.from,
+        checked: /[xX]/.test(text),
+      });
+    },
+  });
+  return markers;
 }
 
 export function renderMarkdown(
@@ -156,7 +197,7 @@ export function renderMarkdown(
   if (block) content.prepend(renderProperties(block));
 
   prepareTables(content);
-  prepareCheckboxes(content);
+  prepareCheckboxes(content, markdown, options);
   prepareLinks(content, options);
   prepareImages(content, options);
   for (const callout of content.querySelectorAll<HTMLElement>(".callout")) {
@@ -249,12 +290,20 @@ function prepareTables(content: DocumentFragment) {
   }
 }
 
-function prepareCheckboxes(content: DocumentFragment) {
+function prepareCheckboxes(
+  content: DocumentFragment,
+  markdown: string,
+  options: RenderOptions,
+) {
+  const tasks: HTMLInputElement[] = [];
   for (const input of content.querySelectorAll<HTMLInputElement>("input")) {
     if (input.type !== "checkbox") {
       input.remove();
       continue;
     }
+    const isTask =
+      input.hasAttribute("data-gfm-task") && !input.closest(".properties");
+    input.removeAttribute("data-gfm-task");
     input.disabled = true;
     input.removeAttribute("name");
     input.removeAttribute("value");
@@ -262,7 +311,23 @@ function prepareCheckboxes(content: DocumentFragment) {
     const item = input.closest("li");
     item?.classList.add("task-item");
     if (input.checked) item?.classList.add("task-complete");
+    if (isTask && item) tasks.push(input);
   }
+  if (!options.interactiveTasks || tasks.length === 0) return;
+  const markers = findTaskMarkers(markdown, Boolean(options.properties));
+  if (
+    tasks.length !== markers.length ||
+    tasks.some((box, index) => box.checked !== markers[index].checked)
+  )
+    return;
+  tasks.forEach((box, index) => {
+    box.disabled = false;
+    box.dataset.taskFrom = String(markers[index].from);
+    box.setAttribute(
+      "aria-label",
+      box.checked ? "Mark task incomplete" : "Mark task complete",
+    );
+  });
 }
 
 function prepareLinks(content: DocumentFragment, options: RenderOptions) {

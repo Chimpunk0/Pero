@@ -38,6 +38,7 @@ function drawVisible(view: EditorView) {
   const ranges: Range<Decoration>[] = [];
   const hidden: Range<Decoration>[] = [];
   const lineClasses = new Map<number, Set<string>>();
+  const lineDepths = new Map<number, number>();
 
   const mark = (
     from: number,
@@ -142,7 +143,28 @@ function drawVisible(view: EditorView) {
       else hide(from, to + (state.sliceDoc(to, to + 1) === " " ? 1 : 0));
     }
 
-    if (name === "ListItem") lineClass(from, "cm-live-list");
+    if (name === "ListItem") {
+      const line = doc.lineAt(from);
+      lineClass(from, "cm-live-list");
+      let depth = 0;
+      for (let parent = node.parent; parent; parent = parent.parent)
+        if (parent.name === "ListItem") depth += 1;
+      if (depth > 0) {
+        lineDepths.set(
+          line.from,
+          Math.max(lineDepths.get(line.from) ?? 0, depth),
+        );
+        const listMark = node.getChild("ListMark");
+        const task = node.getChild("Task")?.getChild("TaskMarker");
+        const syntaxEnd = task ? task.to : (listMark?.to ?? from);
+        if (
+          from > line.from &&
+          /^[ \t]+$/.test(state.sliceDoc(line.from, from)) &&
+          !touches(line.from, syntaxEnd)
+        )
+          hide(line.from, from);
+      }
+    }
     if (name === "ListMark") {
       const task = node.parent?.getChild("Task")?.getChild("TaskMarker");
       const unordered = /^[-*+]$/.test(state.sliceDoc(from, to));
@@ -242,10 +264,15 @@ function drawVisible(view: EditorView) {
       },
     });
 
-  for (const [from, classes] of lineClasses)
+  for (const [from, classes] of lineClasses) {
+    const depth = lineDepths.get(from);
     ranges.push(
-      Decoration.line({ class: Array.from(classes).join(" ") }).range(from),
+      Decoration.line({
+        class: Array.from(classes).join(" "),
+        ...(depth ? { attributes: { style: `--list-depth: ${depth}` } } : {}),
+      }).range(from),
     );
+  }
   return {
     decorations: Decoration.set(ranges, true),
     hidden: Decoration.set(hidden, true),

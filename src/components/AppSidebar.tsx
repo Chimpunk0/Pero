@@ -14,6 +14,36 @@ import { Icon } from "./Icon";
 import { SearchPane } from "./SearchPane";
 import { StartPane } from "./StartPane";
 
+export const Ribbon = memo(function Ribbon({
+  hotkeys,
+  covered,
+  onRun,
+}: {
+  hotkeys: Hotkeys;
+  covered: true | undefined;
+  onRun: (id: CommandId) => void;
+}) {
+  const iconButton = (id: CommandId, icon: IconName, label: string) => (
+    <button
+      className="icon-button"
+      aria-label={label}
+      title={[label, hotkeyLabel(hotkeys, id)].filter(Boolean).join("  ")}
+      onClick={() => onRun(id)}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+
+  return (
+    <nav className="ribbon" aria-label="Quick actions" inert={covered}>
+      {iconButton("switcher", "file-input", "Quick switcher")}
+      {iconButton("new", "square-pen", "New note")}
+      {iconButton("open-folder", "folder-open", "Open folder")}
+      {iconButton("palette", "terminal", "Command palette")}
+    </nav>
+  );
+});
+
 export const AppSidebar = memo(function AppSidebar({
   ribbonOpen,
   sidebarOpen,
@@ -108,47 +138,42 @@ export const AppSidebar = memo(function AppSidebar({
     handle.onpointercancel = () => finish();
   }
 
-  return (
-    <>
-      {ribbonOpen && (
-        <nav className="ribbon" aria-label="Quick actions" inert={covered}>
-          <div className="ribbon-top" data-tauri-drag-region />
-          {iconButton("switcher", "file-input", "Quick switcher")}
-          {iconButton("new", "square-pen", "New note")}
-          {iconButton("open-folder", "folder-open", "Open folder")}
-          {iconButton("palette", "terminal", "Command palette")}
-        </nav>
-      )}
+  if (!sidebarOpen) return null;
 
-      {sidebarOpen && (
-        <aside className="sidebar" aria-label="Sidebar" inert={covered}>
-          <header className="sidebar-header" data-tauri-drag-region>
-            {iconButton("toggle-sidebar", "panel-left", "Hide sidebar")}
-            {vault && (
-              <>
-                <button
-                  className="icon-button"
-                  aria-label="Files"
-                  title="Files"
-                  aria-pressed={sidebarView === "files"}
-                  onClick={() => onSidebarView("files")}
-                >
-                  <Icon name="folder" />
-                </button>
-                <button
-                  className="icon-button"
-                  aria-label="Search"
-                  title={["Search", hotkeyLabel(hotkeys, "search")]
-                    .filter(Boolean)
-                    .join("  ")}
-                  aria-pressed={sidebarView === "search"}
-                  onClick={() => onRun("search")}
-                >
-                  <Icon name="search" />
-                </button>
-              </>
-            )}
-          </header>
+  return (
+    <div className="left-pane" inert={covered}>
+      <header className="sidebar-header" data-tauri-drag-region>
+        {iconButton("toggle-sidebar", "panel-left", "Hide sidebar")}
+        {vault && (
+          <>
+            <button
+              className="icon-button"
+              aria-label="Files"
+              title="Files"
+              aria-pressed={sidebarView === "files"}
+              onClick={() => onSidebarView("files")}
+            >
+              <Icon name="folder" />
+            </button>
+            <button
+              className="icon-button"
+              aria-label="Search"
+              title={["Search", hotkeyLabel(hotkeys, "search")]
+                .filter(Boolean)
+                .join("  ")}
+              aria-pressed={sidebarView === "search"}
+              onClick={() => onRun("search")}
+            >
+              <Icon name="search" />
+            </button>
+          </>
+        )}
+      </header>
+      <div className="left-body">
+        {ribbonOpen && (
+          <Ribbon hotkeys={hotkeys} covered={covered} onRun={onRun} />
+        )}
+        <aside className="sidebar" aria-label="Sidebar">
           {!vault ? (
             <StartPane
               vaults={vaults}
@@ -201,7 +226,7 @@ export const AppSidebar = memo(function AppSidebar({
             onPointerDown={resizeSidebar}
           />
         </aside>
-      )}
-    </>
+      </div>
+    </div>
   );
 });

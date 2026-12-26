@@ -122,7 +122,7 @@ export function FileExplorer({
       case "Enter":
       case " ":
         if (row.folder) toggle(row.key);
-        else onOpen(row.note!.path, event.metaKey || event.ctrlKey);
+        else onOpen(row.note!.path, !(event.metaKey || event.ctrlKey));
         break;
       default:
         return;
@@ -174,7 +174,7 @@ export function FileExplorer({
             onClick={(event) =>
               row.folder
                 ? toggle(row.key)
-                : onOpen(row.note!.path, event.metaKey || event.ctrlKey)
+                : onOpen(row.note!.path, !(event.metaKey || event.ctrlKey))
             }
             onContextMenu={(event) => {
               event.preventDefault();

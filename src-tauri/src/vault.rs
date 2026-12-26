@@ -28,7 +28,7 @@ const TEXT_EXTENSIONS: &[&str] = &[
     // Text and data
     "txt", "text", "log", "csv", "tsv", "rst", "adoc", "org", "tex", "bib", "diff", "patch",
     // Settings
-    "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "cfg", "conf", "properties", "env",
+    "json", "jsonc", "json5", "yaml", "yml", "base", "toml", "ini", "cfg", "conf", "properties", "env",
     // Web
     "html", "htm", "xml", "css", "scss", "sass", "less", "js", "mjs", "cjs", "jsx", "ts", "mts",
     "cts", "tsx", "vue", "svelte", "php",

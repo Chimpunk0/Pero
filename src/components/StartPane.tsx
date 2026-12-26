@@ -49,7 +49,7 @@ export const StartPane = memo(function StartPane({
               className="start-row"
               title={file.path}
               onClick={(event) =>
-                onOpenFile(file.path, event.metaKey || event.ctrlKey)
+                onOpenFile(file.path, !(event.metaKey || event.ctrlKey))
               }
             >
               <Icon name="file-text" size={16} />

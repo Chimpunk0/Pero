@@ -125,3 +125,48 @@ it("opens, edits, saves, and follows external changes through the real editor", 
     "Edited",
   );
 });
+
+it("toggles checkboxes in Preview mode and saves CRLF files cleanly", async () => {
+  let onDisk =
+    "---\r\ndone: true\r\n---\r\n\r\n- [ ] Task one\r\n- [x] Task two";
+  const doc = (): TextDocument => ({
+    path: "/notes/tasks.md",
+    name: "tasks.md",
+    contents: onDisk,
+    revision: `rev:${onDisk}`,
+  });
+
+  vi.mocked(platform.loadPreferences).mockResolvedValue({
+    ...DEFAULT_PREFERENCES,
+    viewMode: "preview",
+    openFiles: ["/notes/tasks.md"],
+    activeFile: "/notes/tasks.md",
+  });
+  vi.mocked(platform.readTextFile).mockImplementation(async () => doc());
+  vi.mocked(platform.writeTextFile).mockImplementation(async (_p, contents) => {
+    onDisk = contents;
+    return doc();
+  });
+
+  const { container } = render(<App />);
+  const firstTask = await waitFor(() => {
+    const box = container.querySelector<HTMLInputElement>(
+      "li input.task-checkbox",
+    );
+    expect(box).toBeTruthy();
+    expect(box?.disabled).toBe(false);
+    return box!;
+  });
+
+  fireEvent.click(firstTask);
+  await waitFor(() =>
+    expect(container.querySelector(".save-status")).toHaveTextContent("Edited"),
+  );
+
+  fireEvent.keyDown(window, { key: "s", metaKey: true });
+  await waitFor(() =>
+    expect(onDisk).toBe(
+      "---\r\ndone: true\r\n---\r\n\r\n- [x] Task one\r\n- [x] Task two",
+    ),
+  );
+});

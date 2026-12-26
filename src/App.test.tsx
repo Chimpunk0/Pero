@@ -1345,9 +1345,9 @@ describe("a folder of notes", () => {
     await renderReady({ vaultPath: "/vault" });
     fireEvent.click(await screen.findByText("Projects"));
     const second = await screen.findByText("Garden");
-    fireEvent.click(screen.getByText("Home"), { metaKey: true });
+    fireEvent.click(screen.getByText("Home"));
     // Before the first file has been read.
-    fireEvent.click(second, { metaKey: true });
+    fireEvent.click(second);
     await waitFor(() => expect(tabs()).toEqual(["Home", "Garden"]));
   });
 
@@ -1392,7 +1392,7 @@ describe("a folder of notes", () => {
     fireEvent.click(await screen.findByText("Home"));
     await waitFor(() => expect(editor()).toHaveValue("home text"));
     fireEvent.click(screen.getByText("Projects"));
-    fireEvent.click(await screen.findByText("Garden"));
+    fireEvent.click(await screen.findByText("Garden"), { metaKey: true });
     await waitFor(() => expect(editor()).toHaveValue("garden text"));
     expect(tabs()).toEqual(["Garden"]);
     expect(document.querySelector(".view-title")).toHaveTextContent(
@@ -1512,6 +1512,43 @@ describe("the ribbon", () => {
         expect.objectContaining({ ribbonOpen: true }),
       ),
     );
+  });
+
+  it("places the ribbon inside the center pane below the tab bar when the sidebar is closed", async () => {
+    await renderReady({ ribbonOpen: true, sidebarOpen: false });
+    const ribbon = screen.getByRole("navigation", { name: "Quick actions" });
+    expect(ribbon.closest(".center.has-inline-ribbon")).toBeTruthy();
+    expect(ribbon.closest(".center-body")).toBeTruthy();
+  });
+});
+
+describe("copy path", () => {
+  it("copies the note path from the note menu, tab menu, and sidebar menu", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    disk["/vault/Home.md"] = "home text";
+    await renderReady({
+      vaultPath: "/vault",
+      openFiles: ["/vault/Home.md"],
+      activeFile: "/vault/Home.md",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy path" }));
+    expect(writeText).toHaveBeenLastCalledWith("/vault/Home.md");
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /Home/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy path" }));
+    expect(writeText).toHaveBeenLastCalledWith("/vault/Home.md");
+
+    fireEvent.contextMenu(
+      await screen.findByRole("treeitem", { name: "Home" }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy path" }));
+    expect(writeText).toHaveBeenLastCalledWith("/vault/Home.md");
   });
 });
 
@@ -1659,7 +1696,7 @@ describe("multiple windows and tab tear-off", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
     const toggle = screen.getByRole("switch", {
-      name: "Open files in a new tab",
+      name: "Open external files in a new tab",
     });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);

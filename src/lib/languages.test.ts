@@ -15,6 +15,7 @@ describe("languages", () => {
 
   it("uses a similar language for endings it does not know", async () => {
     expect(await languageOf("tsconfig.jsonc")).toBe("json");
+    expect(await languageOf("books.base")).toBe("yaml");
     expect(await loadLanguage("setup.zsh")).not.toBeNull();
     expect(await loadLanguage("QUERY.SQL")).not.toBeNull();
   });

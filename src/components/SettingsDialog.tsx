@@ -271,7 +271,7 @@ export const SettingsDialog = memo(function SettingsDialog({
                   />
                   <SwitchSetting
                     id="open-in-new-tab"
-                    label="Open files in a new tab"
+                    label="Open external files in a new tab"
                     description="Opens files from your file manager in the current window. Turn off to open them in a new window instead."
                     checked={settings.openInNewTab}
                     onChange={(openInNewTab) => onChange({ openInNewTab })}

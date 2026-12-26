@@ -128,6 +128,9 @@ export const NotePane = memo(
             content={settledContent}
             title={title}
             context={context}
+            onToggleTask={(from, checked) =>
+              editorRef.current?.toggleTaskAt(from, checked) ?? false
+            }
           />
         )}
       </div>

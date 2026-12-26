@@ -325,6 +325,7 @@ export function buildNoteMenu(
       entry("replace"),
       "separator",
       ...(activeIsNote ? [entry("open-in-obsidian", "external-link")] : []),
+      entry("copy-path", "copy"),
       entry("reveal", "folder-open"),
       // Without a menu bar, the mouse needs another way to everything else.
       ...(hasBareWindow()
@@ -417,6 +418,13 @@ export function buildTabMenu(
         : []),
       "separator",
       {
+        label: "Copy path",
+        icon: "copy",
+        disabled: tab.path === null,
+        onSelect: () =>
+          actions.attempt(navigator.clipboard.writeText(tab.path!)),
+      },
+      {
         label: REVEAL_LABEL,
         icon: "folder-open",
         disabled: tab.path === null,
@@ -490,6 +498,11 @@ export function buildRowMenu(
             },
           ]
         : []),
+      {
+        label: "Copy path",
+        icon: "copy",
+        onSelect: () => actions.attempt(navigator.clipboard.writeText(path)),
+      },
       {
         label: REVEAL_LABEL,
         icon: "folder-open" as const,

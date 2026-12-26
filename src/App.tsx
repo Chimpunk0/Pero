@@ -10,7 +10,7 @@ import {
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppBanners } from "./components/AppBanners";
-import { AppSidebar } from "./components/AppSidebar";
+import { AppSidebar, Ribbon } from "./components/AppSidebar";
 import { Icon } from "./components/Icon";
 import { Menu, type OpenMenu } from "./components/Menu";
 import { NotePane, type NotePaneHandle } from "./components/NotePane";
@@ -798,6 +798,12 @@ function App() {
       available: activeIsNote,
     },
     {
+      id: "copy-path",
+      name: "Copy path",
+      run: () => attempt(navigator.clipboard.writeText(active.path!)),
+      available: active.path !== null,
+    },
+    {
       id: "reveal",
       name: REVEAL_LABEL,
       run: () => attempt(revealInFinder(active.path!)),
@@ -1066,7 +1072,9 @@ function App() {
         onResizeEnd={onResizeEnd}
       />
 
-      <div className="center">
+      <div
+        className={`center${!preferences.sidebarOpen && preferences.ribbonOpen ? " has-inline-ribbon" : ""}`}
+      >
         <header className="tab-bar" data-tauri-drag-region inert={covered}>
           {!preferences.sidebarOpen && (
             <button
@@ -1107,82 +1115,92 @@ function App() {
           </button>
         </header>
 
-        <AppBanners
-          ready={ready}
-          busy={documents.busy}
-          covered={covered}
-          offered={recovery.offered}
-          diskChanged={Boolean(active.diskRevision)}
-          keptOver={Boolean(active.keptOver)}
-          error={error}
-          onRestoreDrafts={() => {
-            documents.restoreDrafts(recovery.offered);
-            recovery.acceptOffered();
-            if (mode === "preview") setMode("live");
-          }}
-          onDiscardDrafts={() => void recovery.discardOffered()}
-          onReload={() => void documents.reload(active.id)}
-          onKeepMine={() => documents.keepMine(active.id)}
-          onSaveAs={() => run("save-as")}
-          onDismissError={() => setError(null)}
-        />
-
-        <ViewHeader
-          name={active.name}
-          path={active.path}
-          breadcrumb={breadcrumb}
-          isNote={activeIsNote}
-          mode={mode}
-          canBack={active.back.length > 0}
-          canForward={active.forward.length > 0}
-          hotkeys={hotkeys}
-          covered={covered}
-          onRun={runStable}
-          onShowModeMenu={onModeMenu}
-          onShowNoteMenu={onNoteMenu}
-        />
-
-        <div className="workspace" inert={covered || !ready ? true : undefined}>
-          {state.tabs.map((tab) => (
-            <NotePane
-              key={tab.id}
-              ref={paneRefFor(tab.id)}
-              tab={tab}
-              active={tab.id === state.activeId}
-              mode={preferences.viewMode}
-              isDark={isDark}
-              fontSize={preferences.fontSize}
-              writingWidth={preferences.writingWidth}
-              createContext={createContext}
-              onChange={documents.edit}
-              onRename={documents.rename}
-            />
-          ))}
-          {isPristine(active) && mode !== "preview" && (
-            <div className="start-hints">
-              {(["switcher", "open", "open-folder"] as const).map((id) => (
-                <button key={id} onClick={() => run(id)}>
-                  {
-                    {
-                      switcher: "Go to note",
-                      open: "Open file",
-                      "open-folder": "Open folder",
-                    }[id]
-                  }
-                  <kbd>{hotkeyLabel(hotkeys, id)}</kbd>
-                </button>
-              ))}
-            </div>
+        <div className="center-body">
+          {!preferences.sidebarOpen && preferences.ribbonOpen && (
+            <Ribbon hotkeys={hotkeys} covered={covered} onRun={runStable} />
           )}
-        </div>
+          <div className="center-main">
+            <AppBanners
+              ready={ready}
+              busy={documents.busy}
+              covered={covered}
+              offered={recovery.offered}
+              diskChanged={Boolean(active.diskRevision)}
+              keptOver={Boolean(active.keptOver)}
+              error={error}
+              onRestoreDrafts={() => {
+                documents.restoreDrafts(recovery.offered);
+                recovery.acceptOffered();
+                if (mode === "preview") setMode("live");
+              }}
+              onDiscardDrafts={() => void recovery.discardOffered()}
+              onReload={() => void documents.reload(active.id)}
+              onKeepMine={() => documents.keepMine(active.id)}
+              onSaveAs={() => run("save-as")}
+              onDismissError={() => setError(null)}
+            />
 
-        <StatusBar
-          content={active.content}
-          isNote={activeIsNote}
-          hasPath={active.path !== null}
-          isDirty={activeIsDirty}
-          saveState={documents.saveState}
-        />
+            <ViewHeader
+              name={active.name}
+              path={active.path}
+              breadcrumb={breadcrumb}
+              isNote={activeIsNote}
+              mode={mode}
+              canBack={active.back.length > 0}
+              canForward={active.forward.length > 0}
+              hotkeys={hotkeys}
+              covered={covered}
+              onRun={runStable}
+              onShowModeMenu={onModeMenu}
+              onShowNoteMenu={onNoteMenu}
+            />
+
+            <div
+              className="workspace"
+              inert={covered || !ready ? true : undefined}
+            >
+              {state.tabs.map((tab) => (
+                <NotePane
+                  key={tab.id}
+                  ref={paneRefFor(tab.id)}
+                  tab={tab}
+                  active={tab.id === state.activeId}
+                  mode={preferences.viewMode}
+                  isDark={isDark}
+                  fontSize={preferences.fontSize}
+                  writingWidth={preferences.writingWidth}
+                  createContext={createContext}
+                  onChange={documents.edit}
+                  onRename={documents.rename}
+                />
+              ))}
+              {isPristine(active) && mode !== "preview" && (
+                <div className="start-hints">
+                  {(["switcher", "open", "open-folder"] as const).map((id) => (
+                    <button key={id} onClick={() => run(id)}>
+                      {
+                        {
+                          switcher: "Go to note",
+                          open: "Open file",
+                          "open-folder": "Open folder",
+                        }[id]
+                      }
+                      <kbd>{hotkeyLabel(hotkeys, id)}</kbd>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <StatusBar
+              content={active.content}
+              isNote={activeIsNote}
+              hasPath={active.path !== null}
+              isDirty={activeIsDirty}
+              saveState={documents.saveState}
+            />
+          </div>
+        </div>
       </div>
 
       {preferences.outlineOpen && (

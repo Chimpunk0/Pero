@@ -225,6 +225,54 @@ it("styles tasks consistently and leaves ordinary lists and currency alone", () 
   expect(root.querySelector(".katex")).toBeNull();
 });
 
+it("enables task checkboxes with CodeMirror offsets when interactive", () => {
+  const source =
+    "---\r\ndone: true\r\n---\r\n\r\n- [ ] First\r\n- [x] Second\r\n";
+  const normalized = source.replace(/\r\n/g, "\n");
+  const root = document.createElement("div");
+  root.innerHTML = renderMarkdown(source, {
+    properties: true,
+    interactiveTasks: true,
+  });
+  const propBox = root.querySelector<HTMLInputElement>(".properties input")!;
+  expect(propBox.disabled).toBe(true);
+  expect(propBox.dataset.taskFrom).toBeUndefined();
+
+  const tasks = Array.from(
+    root.querySelectorAll<HTMLInputElement>("li input.task-checkbox"),
+  );
+  expect(tasks).toHaveLength(2);
+  expect(tasks.every((box) => !box.disabled)).toBe(true);
+  expect(Number(tasks[0].dataset.taskFrom)).toBe(normalized.indexOf("[ ]"));
+  expect(Number(tasks[1].dataset.taskFrom)).toBe(normalized.indexOf("[x]"));
+});
+
+it("keeps checkboxes enabled when another task item is empty", () => {
+  const root = document.createElement("div");
+  root.innerHTML = renderMarkdown("- [ ] First\n- [ ] \n- [x] Third", {
+    interactiveTasks: true,
+  });
+  const tasks = Array.from(
+    root.querySelectorAll<HTMLInputElement>("li input.task-checkbox"),
+  );
+  expect(tasks).toHaveLength(2);
+  expect(tasks.every((box) => !box.disabled)).toBe(true);
+  expect(Number(tasks[0].dataset.taskFrom)).toBe(2);
+  expect(Number(tasks[1].dataset.taskFrom)).toBe(21);
+});
+
+it("keeps checkboxes disabled if raw HTML makes task counts ambiguous", () => {
+  const root = document.createElement("div");
+  root.innerHTML = renderMarkdown(
+    '- [ ] Real task\n- <input type="checkbox" data-gfm-task=""> Raw box',
+    { interactiveTasks: true },
+  );
+  const inputs = Array.from(
+    root.querySelectorAll<HTMLInputElement>("input.task-checkbox"),
+  );
+  expect(inputs.every((box) => box.disabled)).toBe(true);
+});
+
 it("renders aligned Markdown tables with inline formatting and keyboard scrolling", () => {
   const root = document.createElement("div");
   root.innerHTML = renderMarkdown(

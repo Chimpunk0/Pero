@@ -39,6 +39,7 @@ export type CommandId =
   | "toggle-ribbon"
   | "settings"
   | "clear-recent"
+  | "copy-path"
   | "reveal"
   | "open-in-obsidian"
   | FormatId

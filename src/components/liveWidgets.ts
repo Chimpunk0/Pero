@@ -94,7 +94,8 @@ export class Bullet extends WidgetType {
   }
 }
 
-export type BlockKind = "rule" | "image" | "callout" | "math" | "properties";
+export type BlockKind =
+  "rule" | "pagebreak" | "image" | "callout" | "math" | "properties";
 
 export class RenderedBlock extends WidgetType {
   constructor(
@@ -116,16 +117,22 @@ export class RenderedBlock extends WidgetType {
   toDOM(view: EditorView) {
     const block = document.createElement("div");
     block.className = `cm-live-rendered-block cm-live-${this.kind} markdown-body`;
-    // Use the same sanitizer as Reading view.
-    block.innerHTML = renderMarkdown(this.source, {
-      ...this.context,
-      properties: this.kind === "properties",
-    });
+    if (this.kind === "pagebreak") {
+      const label = document.createElement("span");
+      label.textContent = "Page break";
+      block.append(label);
+    } else {
+      // Use the same sanitizer as Reading view.
+      block.innerHTML = renderMarkdown(this.source, {
+        ...this.context,
+        properties: this.kind === "properties",
+      });
+    }
     block.tabIndex = 0;
     block.setAttribute("role", "group");
     block.setAttribute(
       "aria-label",
-      `${this.kind === "rule" ? "Horizontal rule" : this.kind.charAt(0).toUpperCase() + this.kind.slice(1)}. Activate to edit Markdown.`,
+      `${this.kind === "rule" ? "Horizontal rule" : this.kind === "pagebreak" ? "Page break" : this.kind.charAt(0).toUpperCase() + this.kind.slice(1)}. Activate to edit Markdown.`,
     );
     block.title = "Click to edit Markdown";
     const edit = () => {

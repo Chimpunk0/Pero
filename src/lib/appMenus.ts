@@ -23,6 +23,7 @@ export const VIEW_MODES: [ViewMode, IconName, string][] = [
   ["live", "pen-line", "Live"],
   ["split", "columns-2", "Split"],
   ["preview", "book-open", "Preview"],
+  ["pdf", "files", "Pages"],
 ];
 
 export const FORMAT_NAMES: Record<FormatId, string> = {
@@ -31,6 +32,7 @@ export const FORMAT_NAMES: Record<FormatId, string> = {
   link: "Insert link",
   "toggle-task": "Toggle checkbox",
   "insert-table": "Insert table",
+  "insert-page-break": "Insert page break",
 };
 
 export const REVEAL_LABEL = isMac ? "Reveal in Finder" : "Show in file manager";
@@ -90,9 +92,12 @@ export function buildNoteMenu(
     items: [
       entry("save"),
       entry("save-as"),
+      ...(activeIsNote && isTauri() ? [entry("export-pdf", "file-down")] : []),
       ...(active.path === null ? [entry("name-note", "pencil")] : []),
       "separator",
-      ...(activeIsNote ? [entry("insert-table", "table")] : []),
+      ...(activeIsNote
+        ? [entry("insert-table", "table"), entry("insert-page-break")]
+        : []),
       entry("find", "search"),
       entry("replace"),
       "separator",

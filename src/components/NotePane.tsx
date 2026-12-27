@@ -1,17 +1,25 @@
-import { forwardRef, memo, useImperativeHandle, useMemo, useRef } from "react";
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import type { NoteContext } from "../lib/noteContext";
 import { readOutline } from "../lib/outline";
 import { withoutExtension } from "../lib/paths";
 import type { FormatId } from "../lib/shortcuts";
 import { isNote, type NoteTab } from "../lib/tabs";
-import type { ViewMode } from "../types";
+import type { PdfPaper, PdfStyle, ViewMode } from "../types";
 import {
   MarkdownEditor,
   type EditorAction,
   type MarkdownEditorHandle,
 } from "./MarkdownEditor";
 import { MarkdownPreview, type MarkdownPreviewHandle } from "./MarkdownPreview";
+import { PdfPane } from "./PdfPane";
 
 export interface NotePaneHandle {
   focus: () => void;
@@ -33,9 +41,16 @@ interface NotePaneProps {
   isDark: boolean;
   fontSize: number;
   writingWidth: number;
+  pdfStyle: PdfStyle;
+  pdfPaper: PdfPaper;
   createContext: (tab: NoteTab) => NoteContext;
   onChange: (id: number, content: string) => void;
   onRename: (id: number, title: string) => void;
+  onExportPdf: () => void;
+  onInsertPageBreak: () => void;
+  onCreatePdfTemplate: (onSelected: (templateValue: string) => void) => void;
+  onChoosePdfTemplate: (onSelected: (templateValue: string) => void) => void;
+  onEditPdfTemplate: (templateValue: string) => void;
 }
 
 /**
@@ -51,9 +66,16 @@ export const NotePane = memo(
       isDark,
       fontSize,
       writingWidth,
+      pdfStyle,
+      pdfPaper,
       createContext,
       onChange,
       onRename,
+      onExportPdf,
+      onInsertPageBreak,
+      onCreatePdfTemplate,
+      onChoosePdfTemplate,
+      onEditPdfTemplate,
     },
     ref,
   ) {
@@ -64,6 +86,7 @@ export const NotePane = memo(
     const previewRef = useRef<MarkdownPreviewHandle>(null);
     const settledContent = useDebouncedValue(tab.content, 140);
     const showsPreview = mode === "split" || mode === "preview";
+    const showsPdf = mode === "pdf";
     const title =
       note && mode !== "split" ? withoutExtension(tab.name) : undefined;
     // Only the location decides where links lead, not the text of the note.
@@ -71,6 +94,13 @@ export const NotePane = memo(
       () => createContext(tab),
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [createContext, tab.id, tab.path],
+    );
+
+    const applyChange = useCallback(
+      (change: { from: number; to: number; insert: string }) => {
+        editorRef.current?.applyChange(change);
+      },
+      [],
     );
 
     useImperativeHandle(ref, () => ({
@@ -108,7 +138,7 @@ export const NotePane = memo(
             ref={editorRef}
             value={tab.content}
             isDark={isDark}
-            livePreview={mode === "live"}
+            livePreview={mode === "live" || mode === "pdf"}
             fileName={note ? undefined : tab.name}
             visible={active && mode !== "preview"}
             title={title}
@@ -131,6 +161,22 @@ export const NotePane = memo(
             onToggleTask={(from, checked) =>
               editorRef.current?.toggleTaskAt(from, checked) ?? false
             }
+          />
+        )}
+        {showsPdf && active && (
+          <PdfPane
+            active={active}
+            content={tab.content}
+            title={withoutExtension(tab.name)}
+            pdfStyle={pdfStyle}
+            pdfPaper={pdfPaper}
+            context={context}
+            onApplyChange={applyChange}
+            onExportPdf={onExportPdf}
+            onInsertPageBreak={onInsertPageBreak}
+            onCreateTemplate={onCreatePdfTemplate}
+            onChooseTemplate={onChoosePdfTemplate}
+            onEditTemplate={onEditPdfTemplate}
           />
         )}
       </div>

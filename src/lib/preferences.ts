@@ -1,4 +1,6 @@
 import type {
+  PdfPaper,
+  PdfStyle,
   Preferences,
   RecentFile,
   TabCycling,
@@ -21,6 +23,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   autoSave: false,
   openInNewTab: true,
   tabCycling: "recent",
+  pdfStyle: "academic",
+  pdfPaper: "a4",
   ribbonOpen: false,
   hotkeys: {},
   addedVaults: [],
@@ -29,8 +33,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
 };
 
 const themes: ThemePreference[] = ["system", "light", "dark"];
-const modes: ViewMode[] = ["source", "live", "split", "preview"];
+const modes: ViewMode[] = ["source", "live", "split", "preview", "pdf"];
 const tabCyclings: TabCycling[] = ["recent", "order"];
+const pdfStyles: PdfStyle[] = ["academic", "report", "clean"];
+const pdfPapers: PdfPaper[] = ["a4", "us-letter"];
 
 export function normalizePreferences(value: unknown): Preferences {
   if (!value || typeof value !== "object") return { ...DEFAULT_PREFERENCES };
@@ -83,6 +89,12 @@ export function normalizePreferences(value: unknown): Preferences {
     tabCycling: tabCyclings.includes(candidate.tabCycling as TabCycling)
       ? (candidate.tabCycling as TabCycling)
       : DEFAULT_PREFERENCES.tabCycling,
+    pdfStyle: pdfStyles.includes(candidate.pdfStyle as PdfStyle)
+      ? (candidate.pdfStyle as PdfStyle)
+      : DEFAULT_PREFERENCES.pdfStyle,
+    pdfPaper: pdfPapers.includes(candidate.pdfPaper as PdfPaper)
+      ? (candidate.pdfPaper as PdfPaper)
+      : DEFAULT_PREFERENCES.pdfPaper,
     ribbonOpen: validFlag(candidate.ribbonOpen, DEFAULT_PREFERENCES.ribbonOpen),
     hotkeys: validHotkeys(candidate.hotkeys),
     addedVaults: Array.isArray(candidate.addedVaults)

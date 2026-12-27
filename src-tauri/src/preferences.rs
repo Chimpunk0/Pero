@@ -39,6 +39,10 @@ pub struct Preferences {
     pub open_in_new_tab: bool,
     /// How Ctrl+Tab moves between open tabs ("recent" or "order").
     tab_cycling: String,
+    /// Default document style for Typst PDF preview and export.
+    pdf_style: String,
+    /// Default paper size for Typst PDF preview and export ("a4" or "us-letter").
+    pdf_paper: String,
     ribbon_open: bool,
     /// Hotkeys the user changed, by command. An empty text means "none".
     hotkeys: BTreeMap<String, String>,
@@ -65,6 +69,8 @@ impl Default for Preferences {
             auto_save: false,
             open_in_new_tab: true,
             tab_cycling: "recent".into(),
+            pdf_style: "academic".into(),
+            pdf_paper: "a4".into(),
             ribbon_open: false,
             hotkeys: BTreeMap::new(),
             added_vaults: Vec::new(),
@@ -82,11 +88,17 @@ fn normalized(mut preferences: Preferences) -> Preferences {
     if !["system", "light", "dark"].contains(&preferences.theme.as_str()) {
         preferences.theme = "system".into();
     }
-    if !["source", "live", "split", "preview"].contains(&preferences.view_mode.as_str()) {
+    if !["source", "live", "split", "preview", "pdf"].contains(&preferences.view_mode.as_str()) {
         preferences.view_mode = "live".into();
     }
     if !["recent", "order"].contains(&preferences.tab_cycling.as_str()) {
         preferences.tab_cycling = "recent".into();
+    }
+    if !["academic", "report", "clean"].contains(&preferences.pdf_style.as_str()) {
+        preferences.pdf_style = "academic".into();
+    }
+    if !["a4", "us-letter"].contains(&preferences.pdf_paper.as_str()) {
+        preferences.pdf_paper = "a4".into();
     }
     preferences.recent_files.retain(|file| {
         !file.path.trim().is_empty() && !file.name.trim().is_empty() && file.opened_at.is_finite()

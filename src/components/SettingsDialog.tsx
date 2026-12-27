@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { PDF_PAPERS, PDF_STYLES } from "../lib/pdfSettings";
 import type {
   KnownVault,
   Preferences,
@@ -19,6 +20,8 @@ type Settings = Pick<
   | "autoSave"
   | "openInNewTab"
   | "tabCycling"
+  | "pdfStyle"
+  | "pdfPaper"
   | "ribbonOpen"
   | "hotkeys"
   | "addedVaults"
@@ -305,6 +308,51 @@ export const SettingsDialog = memo(function SettingsDialog({
                           key={value}
                           aria-pressed={settings.tabCycling === value}
                           onClick={() => onChange({ tabCycling: value })}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="setting">
+                    <div>
+                      <h3>Default PDF style</h3>
+                      <p>
+                        Used in Pages view and PDF export unless overridden in a
+                        note’s properties.
+                      </p>
+                    </div>
+                    <div
+                      className="segmented"
+                      role="group"
+                      aria-label="Default PDF style"
+                    >
+                      {PDF_STYLES.map(([value, name]) => (
+                        <button
+                          key={value}
+                          aria-pressed={settings.pdfStyle === value}
+                          onClick={() => onChange({ pdfStyle: value })}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="setting">
+                    <div>
+                      <h3>Default PDF paper</h3>
+                      <p>Page size used when previewing or exporting PDFs.</p>
+                    </div>
+                    <div
+                      className="segmented"
+                      role="group"
+                      aria-label="Default PDF paper"
+                    >
+                      {PDF_PAPERS.map(([value, name]) => (
+                        <button
+                          key={value}
+                          aria-pressed={settings.pdfPaper === value}
+                          onClick={() => onChange({ pdfPaper: value })}
                         >
                           {name}
                         </button>

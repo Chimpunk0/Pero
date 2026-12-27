@@ -306,6 +306,28 @@ const ICONS = {
     ["line", { x1: "10", x2: "10", y1: "11", y2: "17" }],
     ["line", { x1: "14", x2: "14", y1: "11", y2: "17" }],
   ],
+  "chevron-down": [["path", { d: "m6 9 6 6 6-6" }]],
+  files: [
+    ["path", { d: "M20 7h-3a2 2 0 0 1-2-2V2" }],
+    [
+      "path",
+      {
+        d: "M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z",
+      },
+    ],
+    ["path", { d: "M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" }],
+  ],
+  "file-down": [
+    [
+      "path",
+      {
+        d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+      },
+    ],
+    ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4" }],
+    ["path", { d: "M12 18v-6" }],
+    ["path", { d: "m9 15 3 3 3-3" }],
+  ],
 } satisfies Record<string, readonly unknown[]>;
 
 export type IconName = keyof typeof ICONS;

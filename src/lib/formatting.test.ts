@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, type Command } from "@codemirror/view";
-import { insertLink, toggleMark, toggleTask } from "./formatting";
+import {
+  insertLink,
+  insertPageBreak,
+  toggleMark,
+  toggleTask,
+} from "./formatting";
 
 let view: EditorView;
 afterEach(() => view.destroy());
@@ -58,5 +63,14 @@ describe("formatting shortcuts", () => {
     expect(run(toggleTask, "- [ ] buy milk|")).toBe("- [x] buy milk|");
     expect(run(toggleTask, "  1. [x] buy milk|")).toBe("  1. [ ] buy milk|");
     expect(run(toggleTask, "|one\n\ntwo|")).toBe("- [ ] |one\n\n- [ ] two|");
+  });
+
+  it("inserts a page break without splitting frontmatter", () => {
+    expect(run(insertPageBreak, "|---\ntitle: Test\n---\n\nBody")).toBe(
+      "---\ntitle: Test\n---\n\n<!-- pagebreak -->\n\n|\nBody",
+    );
+    expect(run(insertPageBreak, "Line one|")).toBe(
+      "Line one\n\n<!-- pagebreak -->\n\n|",
+    );
   });
 });

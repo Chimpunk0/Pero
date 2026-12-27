@@ -1,5 +1,6 @@
 import { EditorSelection, type ChangeSpec } from "@codemirror/state";
 import type { Command } from "@codemirror/view";
+import { frontmatterLength } from "./frontmatter";
 
 /** Adds or removes marks such as `**` around the selection or current word. */
 export function toggleMark(mark: string): Command {
@@ -123,6 +124,46 @@ export const toggleTask: Command = (view) => {
     changes: change,
     selection: state.selection.map(change, 1),
     userEvent: "input.task",
+  });
+  return true;
+};
+
+/** Inserts a standalone page-break marker recognized by PDF preview and export. */
+export const insertPageBreak: Command = (view) => {
+  const { state } = view;
+  const docText = state.doc.toString();
+  const fmEnd = frontmatterLength(docText);
+  const rawHead = state.selection.main.head;
+  const marker = "<!-- pagebreak -->";
+
+  // Never insert inside YAML frontmatter; place cleanly right after it instead.
+  if (fmEnd > 0 && rawHead <= fmEnd) {
+    const afterFm = Math.min(fmEnd + 1, state.doc.length);
+    const hasNewlineAfter = docText[fmEnd] === "\n";
+    const insert = `${hasNewlineAfter ? "\n" : "\n\n"}${marker}\n\n`;
+    const cursor = afterFm + insert.length;
+    view.dispatch({
+      changes: { from: afterFm, to: afterFm, insert },
+      selection: EditorSelection.cursor(cursor),
+      userEvent: "input",
+    });
+    return true;
+  }
+
+  const line = state.doc.lineAt(rawHead);
+  let from = line.to;
+  let insert = `\n\n${marker}\n\n`;
+  if (line.text.trim() === "") {
+    from = line.from;
+    const prevBlank =
+      line.number === 1 || state.doc.line(line.number - 1).text.trim() === "";
+    insert = `${prevBlank ? "" : "\n"}${marker}\n\n`;
+  }
+  const cursor = from + insert.length;
+  view.dispatch({
+    changes: { from, to: line.to, insert },
+    selection: EditorSelection.cursor(cursor),
+    userEvent: "input",
   });
   return true;
 };

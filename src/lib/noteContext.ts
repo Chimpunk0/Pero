@@ -24,6 +24,8 @@ export interface NoteContext {
   loadImage(source: string): Promise<string | null>;
   /** The same address when it is already loaded, to avoid flickering. */
   cachedImage(source: string): string | undefined;
+  /** Returns the local filesystem path for an image reference, or null. */
+  resolveImagePath?(source: string): string | null;
 }
 
 export const DISCONNECTED: NoteContext = {
@@ -35,6 +37,7 @@ export const DISCONNECTED: NoteContext = {
   openMenu: () => undefined,
   loadImage: () => Promise.resolve(null),
   cachedImage: () => undefined,
+  resolveImagePath: () => null,
 };
 
 /** Makes the context available to CodeMirror extensions. */

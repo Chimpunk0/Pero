@@ -42,7 +42,12 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { insertLink, toggleMark, toggleTask } from "../lib/formatting";
+import {
+  insertLink,
+  insertPageBreak,
+  toggleMark,
+  toggleTask,
+} from "../lib/formatting";
 import { frontmatterLength } from "../lib/frontmatter";
 import { indentationOf } from "../lib/indentation";
 import {
@@ -76,6 +81,7 @@ export interface MarkdownEditorHandle {
   focusTitle: () => boolean;
   format: (id: FormatId) => void;
   toggleTaskAt: (from: number, checked: boolean) => boolean;
+  applyChange: (change: { from: number; to: number; insert: string }) => void;
   edit: (action: EditorAction) => void;
   paste: (text: string) => void;
 }
@@ -266,6 +272,7 @@ const formats: Record<FormatId, (view: EditorView) => unknown> = {
   link: insertLink,
   "toggle-task": toggleTask,
   "insert-table": insertTable,
+  "insert-page-break": insertPageBreak,
 };
 
 const describeEditor = (livePreview: boolean, fileName?: string) =>
@@ -353,6 +360,17 @@ export const MarkdownEditor = forwardRef<
         userEvent: "input.task",
       });
       return true;
+    },
+    applyChange: ({ from, to, insert }) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const len = view.state.doc.length;
+      const clampedFrom = Math.max(0, Math.min(from, len));
+      const clampedTo = Math.max(clampedFrom, Math.min(to, len));
+      view.dispatch({
+        changes: { from: clampedFrom, to: clampedTo, insert },
+        userEvent: "input",
+      });
     },
     edit: (action) => {
       const view = viewRef.current;

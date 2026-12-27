@@ -2,6 +2,7 @@ mod document;
 mod glass;
 mod menu;
 mod opened;
+mod pdf;
 mod preferences;
 mod recovery;
 mod search;
@@ -343,6 +344,7 @@ pub fn run() {
                 preferences.transparency,
             )?;
             app.state::<AppReady>().0.store(true, Ordering::Release);
+            pdf::cleanup_on_startup(app.handle());
             Ok(())
         })
         .manage(opened::OpenedPaths::default())
@@ -350,6 +352,7 @@ pub fn run() {
         .manage(OpenPreference::default())
         .manage(WindowCounter::default())
         .manage(AppReady::default())
+        .manage(pdf::PdfSessions::default())
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
                 hand_over_to(window.app_handle(), window.label(), paths.clone());
@@ -363,6 +366,8 @@ pub fn run() {
                 let app = window.app_handle();
                 app.state::<opened::OpenedPaths>()
                     .remove_window(window.label());
+                app.state::<pdf::PdfSessions>()
+                    .stop_window(window.label(), None);
                 if let Some(glass) = app.try_state::<glass::Glass>() {
                     glass.forget(window.label());
                 }
@@ -371,7 +376,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| {
             if let Some(window) = target_window(app) {
-                let _ = window.emit("menu-action", event.id().as_ref());
+                let _ = app.emit_to(window.label(), "menu-action", event.id().as_ref());
             }
         })
         .plugin(tauri_plugin_dialog::init())
@@ -395,16 +400,27 @@ pub fn run() {
             take_opened_paths,
             take_window_handoff,
             open_new_window,
-            quit_app
+            quit_app,
+            pdf::typst_status,
+            pdf::install_typst,
+            pdf::pdf_extract_images,
+            pdf::pdf_update,
+            pdf::read_pdf_page,
+            pdf::pdf_stop,
+            pdf::create_pdf_template,
+            pdf::export_pdf
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Pero")
-        .run(|_app, _event| {
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<pdf::PdfSessions>().stop_all();
+            }
             // macOS reports double-clicked files as an event, not an argument.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = _event {
+            if let tauri::RunEvent::Opened { urls } = event {
                 let paths = urls.iter().filter_map(|url| url.to_file_path().ok());
-                handle_external_paths(_app, paths.collect());
+                handle_external_paths(app, paths.collect());
             }
         });
 }

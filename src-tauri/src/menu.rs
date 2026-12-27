@@ -145,6 +145,7 @@ pub fn install(
             &item("name-note", "Name Note")?,
             &item("save", "Save")?,
             &item("save-as", "Save As…")?,
+            &item("export-pdf", "Export as PDF…")?,
             &separator()?,
             &item("open-in-obsidian", "Open in Obsidian")?,
             &separator()?,
@@ -176,6 +177,7 @@ pub fn install(
             &item("toggle-task", "Checkbox")?,
             &separator()?,
             &item("insert-table", "Insert Table")?,
+            &item("insert-page-break", "Insert Page Break")?,
         ],
     )?;
     let view = submenu(
@@ -188,6 +190,7 @@ pub fn install(
             &check("mode:live", "Live", state.mode == "live")?,
             &check("mode:split", "Split", state.mode == "split")?,
             &check("mode:preview", "Preview", state.mode == "preview")?,
+            &check("mode:pdf", "Pages", state.mode == "pdf")?,
             &item("toggle-reading", "Toggle Reading View")?,
             &separator()?,
             &item("toggle-sidebar", "Toggle Sidebar")?,

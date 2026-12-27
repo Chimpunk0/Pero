@@ -1,8 +1,12 @@
 import type { Hotkeys } from "./lib/shortcuts";
 
-export type ViewMode = "source" | "live" | "split" | "preview";
+export type ViewMode = "source" | "live" | "split" | "preview" | "pdf";
 export type ThemePreference = "system" | "light" | "dark";
 export type TabCycling = "recent" | "order";
+export type PdfStyle = "academic" | "report" | "clean";
+export type PdfPaper = "a4" | "us-letter";
+export type PdfMargins = "narrow" | "normal" | "wide";
+export type PdfSpacing = "compact" | "normal" | "relaxed";
 export type LineSeparator = "\n" | "\r\n" | "\r";
 
 export interface RecentFile {
@@ -28,6 +32,10 @@ export interface Preferences {
   openInNewTab: boolean;
   /** How Ctrl+Tab moves between open tabs. */
   tabCycling: TabCycling;
+  /** Default document style for PDF preview and export. */
+  pdfStyle: PdfStyle;
+  /** Default paper size for PDF preview and export. */
+  pdfPaper: PdfPaper;
   /** The narrow bar with buttons at the left edge. */
   ribbonOpen: boolean;
   /** Only the hotkeys that differ from the standard ones. */
@@ -36,6 +44,55 @@ export interface Preferences {
   addedVaults: string[];
   openFiles: string[];
   activeFile: string | null;
+}
+
+export interface TypstStatus {
+  available: boolean;
+  version: string | null;
+  source: "managed" | "system" | null;
+  downloadSupported: boolean;
+  downloadSizeMb: number;
+}
+
+export interface TypstInstallProgress {
+  windowLabel?: string;
+  phase: "downloading" | "verifying" | "ready";
+  downloaded: number;
+  total: number | null;
+}
+
+export interface PdfPagesEvent {
+  windowLabel: string;
+  sessionId: string;
+  revision: number;
+  pageCount: number;
+  error: string | null;
+  warning: string | null;
+}
+
+export interface PdfUpdateResponse {
+  missingTargets: string[];
+  settings: {
+    style: PdfStyle;
+    paper: PdfPaper;
+    fontSize: number | null;
+    margins: PdfMargins;
+    spacing: PdfSpacing;
+    template: string;
+    title: string;
+    subtitle: string;
+    author: string;
+    date: string;
+    lang: string;
+    region: string;
+    toc: boolean;
+    numbering: boolean;
+    cover: boolean;
+  };
+}
+
+export interface ExportPdfResult {
+  warnings: string[];
 }
 
 export interface TextDocument {

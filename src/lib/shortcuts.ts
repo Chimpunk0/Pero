@@ -7,6 +7,7 @@ export const FORMATS = [
   "link",
   "toggle-task",
   "insert-table",
+  "insert-page-break",
 ] as const;
 export type FormatId = (typeof FORMATS)[number];
 
@@ -24,6 +25,7 @@ export type CommandId =
   | "palette"
   | "save"
   | "save-as"
+  | "export-pdf"
   | "close-tab"
   | "reopen-tab"
   | "next-tab"
@@ -68,6 +70,7 @@ export const DEFAULT_HOTKEYS: Hotkeys = {
   "open-folder": "Mod+Alt+Shift+O",
   save: "Mod+S",
   "save-as": "Mod+Shift+S",
+  "export-pdf": "Mod+Shift+E",
   "close-tab": "Mod+W",
   "reopen-tab": "Mod+Shift+T",
   "next-tab": "Ctrl+Tab",
@@ -85,6 +88,7 @@ export const DEFAULT_HOTKEYS: Hotkeys = {
   "mode:live": "Mod+2",
   "mode:split": "Mod+3",
   "mode:preview": "Mod+4",
+  "mode:pdf": "Mod+5",
   bold: "Mod+B",
   italic: "Mod+I",
   link: "Mod+K",

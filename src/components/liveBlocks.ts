@@ -33,6 +33,25 @@ export function isMathBlock(state: EditorState, { from, to }: SyntaxNodeRef) {
   );
 }
 
+export function isPageBreak(state: EditorState, { from, to }: SyntaxNodeRef) {
+  if (!startsLine(state, from)) return false;
+  const text = state.sliceDoc(from, to).trim();
+  if (text.includes("\n")) return false;
+  if (
+    /^<!--\s*pagebreak\s*-->$/i.test(text) ||
+    /^\\(pagebreak|newpage)$/i.test(text)
+  )
+    return true;
+  const lower = text.toLowerCase();
+  return (
+    lower.startsWith("<div") &&
+    lower.endsWith("</div>") &&
+    (lower.includes("page-break") ||
+      lower.includes("break-before") ||
+      lower.includes("break-after"))
+  );
+}
+
 export function isCallout(state: EditorState, { from, to }: SyntaxNodeRef) {
   return (
     /^>\s*\[![\w-]+\]/.test(state.sliceDoc(from, Math.min(to, from + 200))) &&
@@ -82,8 +101,19 @@ function findBlocks(state: EditorState): Block[] {
       // The properties are YAML. Whatever Markdown sees in there is wrong.
       if (from < properties) return name === "Document";
       if (name === "Paragraph") {
+        if (isPageBreak(state, node)) {
+          add("pagebreak", from, to);
+          return false;
+        }
         if (!isMathBlock(state, node)) return hasPicture(node);
         add("math", from, to);
+        return false;
+      }
+      if (
+        (name === "HTMLBlock" || name === "CommentBlock") &&
+        isPageBreak(state, node)
+      ) {
+        add("pagebreak", from, to);
         return false;
       }
       if (name === "Blockquote" && isCallout(state, node)) {

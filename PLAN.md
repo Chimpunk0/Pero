@@ -383,3 +383,12 @@ Pero looks a lot like Obsidian. This experiment (branch `experiment/frosted-side
 - The glass can be turned off in the settings. The system then stops blurring, so nothing is drawn in vain.
 - On Linux and Windows, the window has no menu bar. Pero draws the window buttons in the top right corner, and the empty parts of the top bar move the window. Commands that were only in the menu bar are in the command palette and the three-dots menu.
 - Without a system blur, the surface below the sheet is a plain gray. See-through but sharp would be hard to read.
+
+## Typeset PDF export and Pages view — December 2026
+
+Printing a web view produces browser screenshots, not real documents, and hides page breaks until after export. Pero adds a **Pages** view mode (`⌘5`) and **Export as PDF…** (`⇧⌘E`) powered by Typst, without bundling the Typst compiler into the installer:
+
+- **Optional managed Typst binary.** Pero looks for its own verified download in the app data folder first, then an installed `typst` (>= 0.15) on `PATH` or common system folders. If missing, Pages view offers a one-click download of the official pinned release, verified against its SHA-256 digest before unpacking only the `typst` binary.
+- **Pure-Rust Markdown → Typst converter.** `pulldown-cmark` converts notes, YAML frontmatter, Obsidian `![[image.png|300]]` embeds, callouts, wikilinks, highlights, tables, tasks, code blocks, page breaks (`<!-- pagebreak -->`, `\pagebreak`, `<div class="page-break"...>`), and LaTeX math (via a vendored offline `mitex` package) into Typst. Prose is emitted as escaped Typst string literals, raw-Typst math escapes (`\iftypst`) are blocked, and compilation runs with a timeout so broken formulas cannot hang the app.
+- **Sandboxed preview and export.** Validated images are copied (never symlinked) into an isolated staging directory passed as `--root`, with network proxies blocked so Typst runs strictly offline. One `typst watch` process per window renders incremental SVG pages loaded lazily as blob `<img>` URLs; Export runs a one-shot `typst compile` and writes atomically.
+- **Document settings travel with the note.** Built-in presets (_Academic_, _Report_, _Clean_), paper size (_A4_, _US Letter_), table of contents, heading numbering, and cover page can be toggled from the Pages bar and stored as simple `pdf-*` frontmatter properties (with defaults in Settings → Editor). Complex YAML frontmatter is never rewritten.

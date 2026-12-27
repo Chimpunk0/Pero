@@ -11,7 +11,7 @@
 
 ### Reading and writing
 
-- Live, Source, Split, and Preview modes. Live hides Markdown until the cursor reaches it.
+- Live, Source, Split, Preview, and Pages modes. Live hides Markdown until the cursor reaches it; Pages shows live typeset PDF pages beside the editor.
 - A new note starts with its name. Type it, press Enter, and write. Saving suggests that name.
 - Tables are edited in place, like a small spreadsheet.
 - `[[Wikilinks]]`, aliases, and links to headings and blocks. Type `[[` for suggestions. Links to missing notes are dimmed and start a new, unsaved note.
@@ -38,23 +38,24 @@ Pero never permanently deletes files or removes folders. Renaming and moving not
 
 ## Shortcuts
 
-| Action                        | Mac                 |
-| :---------------------------- | :------------------ |
-| Quick switcher                | `⌘O`                |
-| Command palette               | `⌘P`                |
-| Search in all notes           | `⇧⌘F`               |
-| New note / new tab            | `⌘N` / `⌘T`         |
-| Name a new note               | `F2`                |
-| Open file / open folder       | `⇧⌘O` / `⌥⇧⌘O`      |
-| Save / save as                | `⌘S` / `⇧⌘S`        |
-| Close tab / reopen closed tab | `⌘W` / `⇧⌘T`        |
-| Close window                  | `⇧⌘W`               |
-| Next / previous tab           | `⌃Tab` / `⌃⇧Tab`    |
-| Back / forward                | `⌥⌘←` / `⌥⌘→`       |
-| Toggle reading view           | `⌘E`                |
-| Source, Live, Split, Preview  | `⌘1` … `⌘4`         |
-| Sidebar / outline             | `⌥⌘S` / `⌥⌘O`       |
-| Bold, italic, link, checkbox  | `⌘B` `⌘I` `⌘K` `⌘L` |
+| Action                              | Mac                 |
+| :---------------------------------- | :------------------ |
+| Quick switcher                      | `⌘O`                |
+| Command palette                     | `⌘P`                |
+| Search in all notes                 | `⇧⌘F`               |
+| New note / new tab                  | `⌘N` / `⌘T`         |
+| Name a new note                     | `F2`                |
+| Open file / open folder             | `⇧⌘O` / `⌥⇧⌘O`      |
+| Save / save as                      | `⌘S` / `⇧⌘S`        |
+| Export as PDF                       | `⇧⌘E`               |
+| Close tab / reopen closed tab       | `⌘W` / `⇧⌘T`        |
+| Close window                        | `⇧⌘W`               |
+| Next / previous tab                 | `⌃Tab` / `⌃⇧Tab`    |
+| Back / forward                      | `⌥⌘←` / `⌥⌘→`       |
+| Toggle reading view                 | `⌘E`                |
+| Source, Live, Split, Preview, Pages | `⌘1` … `⌘5`         |
+| Sidebar / outline                   | `⌥⌘S` / `⌥⌘O`       |
+| Bold, italic, link, checkbox        | `⌘B` `⌘I` `⌘K` `⌘L` |
 
 The full list is in Settings → Hotkeys, where almost all of them can be changed: press a hotkey, then the new keys. On Windows and Linux, use Ctrl instead of ⌘. On macOS, the menu bar contains the most common commands too. On Windows and Linux, Pero has no menu bar: every command is in the command palette (Ctrl+P), and the most common ones are in the menu with the three dots.
 
@@ -105,6 +106,15 @@ In Live, add a table with _Insert table_ from the command palette, the three dot
 - Typing `|` moves to the next cell. For a real `|`, type `\|`.
 
 The file always contains an ordinary Markdown table. Wide tables scroll horizontally.
+
+## Pages view and PDF export
+
+Switch to **Pages** (`⌘5`) to edit your note on the left while watching print-accurate pages update live on the right. Press **Export** or `⇧⌘E` (_Export as PDF…_) from any mode to save a typeset PDF.
+
+- **Typst engine:** Pero uses the official `typst` binary (0.15 or newer) if already installed, or downloads and SHA-256-verifies it on demand with one click in Pages view. Compilation runs completely offline inside a temporary sandbox.
+- **Document layout:** Click the style button in Pages view (e.g. `Academic · A4`) to pick a preset (_Academic_, _Report_, _Clean_), paper size (_A4_, _US Letter_), _Margins_ (_Narrow_, _Normal_, _Wide_), _Spacing_ (_Compact_, _Normal_, _Relaxed_), _Table of contents_, _Number headings_, or _Cover page_. Use the `− / +` font-size stepper right beside it to resize body text (`8pt`–`16pt`). Choices are stored as `pdf-*` properties in the note's frontmatter (alongside optional `title`, `subtitle`, `author`, `date`, and `lang`). Default style and paper live in Settings → Editor.
+- **Custom Typst template (`.typ`):** For LaTeX-preamble-level control over fonts, heading scale, spacing, headers, or colors, choose _Create Typst template (.typ)…_ or _Use existing template (.typ)…_ from the Pages menu (stored as `pdf-template:` in frontmatter). Pero opens the `.typ` file right in a tab so you can tweak `#let setup(body) = { ... body }` and see your pages update.
+- **Page breaks:** Use _Insert page break_ (from the command palette, Format menu, or Pages bar) to insert `<!-- pagebreak -->`, which Live mode draws as a thin labelled line. Legacy `\pagebreak` and `<div class="page-break"></div>` markers work too.
 
 ## Saving, recovery and external changes
 

@@ -4,18 +4,29 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
+  ExportPdfResult,
   KnownVault,
   OpenedPath,
+  PdfPaper,
+  PdfStyle,
+  PdfUpdateResponse,
   Preferences,
   RecoveryDraft,
   SearchHit,
   TextDocument,
   ThemePreference,
   TransferredTab,
+  TypstStatus,
   Vault,
   WindowHandoff,
 } from "../types";
-import { baseName, hasEnding, isMarkdownName, joinPath } from "./paths";
+import {
+  baseName,
+  hasEnding,
+  isMarkdownName,
+  joinPath,
+  withoutExtension,
+} from "./paths";
 import { normalizePreferences } from "./preferences";
 
 const PREFERENCES_KEY = "pero.preferences";
@@ -176,6 +187,144 @@ export async function chooseSavePath(
       `“${baseName(path)}” already exists. To replace it, save again and type the name with “.md”.`,
     );
   return path;
+}
+
+export async function choosePdfExportPath(
+  currentName: string,
+  folder: string | null = null,
+): Promise<string | null> {
+  if (!isTauri()) {
+    throw new Error("Exporting PDFs is available in the desktop app.");
+  }
+
+  const defaultName = `${withoutExtension(currentName) || "Untitled"}.pdf`;
+  const selection = await save({
+    title: "Export as PDF",
+    defaultPath: folder ? joinPath(folder, defaultName) : defaultName,
+    filters: [{ name: "PDF Document", extensions: ["pdf"] }],
+  });
+
+  if (!selection) return null;
+  if (/\.pdf$/i.test(selection)) return selection;
+  const path = `${selection}.pdf`;
+  if (await invoke<boolean>("file_exists", { path })) {
+    throw new Error(
+      `“${baseName(path)}” already exists. To replace it, export again and type the name with “.pdf”.`,
+    );
+  }
+  return path;
+}
+
+export async function typstStatus(): Promise<TypstStatus> {
+  if (!isTauri()) {
+    return {
+      available: false,
+      version: null,
+      source: null,
+      downloadSupported: false,
+      downloadSizeMb: 0,
+    };
+  }
+  return invoke("typst_status");
+}
+
+export async function installTypst(): Promise<TypstStatus> {
+  if (!isTauri()) {
+    throw new Error("Installing Typst is available in the desktop app.");
+  }
+  return invoke("install_typst");
+}
+
+export async function choosePdfTemplatePath(
+  folder: string | null = null,
+): Promise<string | null> {
+  if (!isTauri()) {
+    throw new Error("Choosing templates is available in the desktop app.");
+  }
+  const selection = await open({
+    multiple: false,
+    directory: false,
+    title: "Choose Typst PDF template",
+    defaultPath: folder ?? undefined,
+    filters: [{ name: "Typst template", extensions: ["typ"] }],
+  });
+  return typeof selection === "string" ? selection : null;
+}
+
+export async function chooseNewPdfTemplatePath(
+  folder: string | null = null,
+): Promise<string | null> {
+  if (!isTauri()) {
+    throw new Error("Creating templates is available in the desktop app.");
+  }
+  const selection = await save({
+    title: "Create Typst PDF template",
+    defaultPath: folder ? joinPath(folder, "pdf-style.typ") : "pdf-style.typ",
+    filters: [{ name: "Typst template", extensions: ["typ"] }],
+  });
+  if (!selection) return null;
+  if (/\.typ$/i.test(selection)) return selection;
+  const path = `${selection}.typ`;
+  if (await invoke<boolean>("file_exists", { path })) {
+    throw new Error(
+      `“${baseName(path)}” already exists. Choose a different name or pick it with “Choose template file…”.`,
+    );
+  }
+  return path;
+}
+
+export async function createPdfTemplate(destination: string): Promise<void> {
+  if (!isTauri()) {
+    throw new Error("Creating templates is available in the desktop app.");
+  }
+  await invoke("create_pdf_template", { destination });
+}
+
+export interface PdfCompileInput {
+  markdown: string;
+  fallbackTitle: string;
+  defaults: { style: PdfStyle; paper: PdfPaper };
+  resolvedImages: Record<string, string | null>;
+  templatePath: string | null;
+}
+
+export interface PdfUpdateInput extends PdfCompileInput {
+  sessionId: string;
+  seq: number;
+}
+
+export async function pdfExtractImages(markdown: string): Promise<string[]> {
+  if (!isTauri()) return [];
+  return invoke("pdf_extract_images", { markdown });
+}
+
+export async function pdfUpdate(
+  request: PdfUpdateInput,
+): Promise<PdfUpdateResponse | null> {
+  return invoke("pdf_update", { request });
+}
+
+export async function readPdfPage(page: number): Promise<ArrayBuffer> {
+  return invoke("read_pdf_page", { page });
+}
+
+export async function pdfStop(sessionId: string | null = null): Promise<void> {
+  if (isTauri()) await invoke("pdf_stop", { sessionId });
+}
+
+export async function exportPdf(
+  destination: string,
+  request: PdfCompileInput,
+): Promise<ExportPdfResult> {
+  if (!isTauri()) {
+    throw new Error("Exporting PDFs is available in the desktop app.");
+  }
+  return invoke("export_pdf", {
+    request: {
+      destination,
+      ...request,
+    },
+  });
 }
 
 export async function readTextFile(path: string): Promise<TextDocument> {

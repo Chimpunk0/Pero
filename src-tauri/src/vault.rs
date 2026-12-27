@@ -26,7 +26,7 @@ const IMAGE_EXTENSIONS: [&str; 9] = [
 #[rustfmt::skip]
 const TEXT_EXTENSIONS: &[&str] = &[
     // Text and data
-    "txt", "text", "log", "csv", "tsv", "rst", "adoc", "org", "tex", "bib", "diff", "patch",
+    "txt", "text", "log", "csv", "tsv", "rst", "adoc", "org", "tex", "bib", "typ", "diff", "patch",
     // Settings
     "json", "jsonc", "json5", "yaml", "yml", "base", "toml", "ini", "cfg", "conf", "properties", "env",
     // Web

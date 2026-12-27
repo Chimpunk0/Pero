@@ -46,6 +46,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
+    label: "main",
+    listen: vi.fn((name, handler) => {
+      native.listeners.set(name, handler);
+      return Promise.resolve(() => native.listeners.delete(name));
+    }),
     setTitle: vi.fn().mockResolvedValue(undefined),
     close: native.close,
     destroy: native.destroy,

@@ -62,6 +62,11 @@ import {
 } from "./lib/paths";
 import {
   chooseFolder,
+  chooseNewPdfTemplatePath,
+  choosePdfExportPath,
+  choosePdfTemplatePath,
+  createPdfTemplate,
+  exportPdf,
   findVaultRoot,
   glassAtStart,
   hasBareWindow,
@@ -70,13 +75,16 @@ import {
   listObsidianVaults,
   openInObsidian,
   openNewWindow,
+  pdfExtractImages,
   quitApp,
   revealInFinder,
   syncNativeMenu,
   takeOpenedPaths,
   takeWindowHandoff,
+  typstStatus,
   type NativeMenuState,
 } from "./lib/platform";
+import { collectLocalImageTargets, readPdfSettings } from "./lib/pdfSettings";
 import {
   acceleratorFor,
   commandFor,
@@ -573,10 +581,14 @@ function App() {
   const createContext = useCallback(
     (tab: NoteTab): NoteContext => {
       const relative = relativeTo(vault.vault, tab.path);
-      const imagePath = (source: string) =>
-        (belongsTo(vault.vault, tab)
-          ? resolveFile(vault.index, source, relative)?.path
-          : null) ?? (tab.path ? joinPath(folderOf(tab.path), source) : null);
+      const imagePath = (source: string) => {
+        if (/^(\/|[a-zA-Z]:[\\/])/.test(source)) return source;
+        return (
+          (belongsTo(vault.vault, tab)
+            ? resolveFile(vault.index, source, relative)?.path
+            : null) ?? (tab.path ? joinPath(folderOf(tab.path), source) : null)
+        );
+      };
       return {
         suggestions,
         linkExists: (link) => {
@@ -603,6 +615,7 @@ function App() {
           const path = imagePath(source);
           return path ? loadImage(path) : null;
         },
+        resolveImagePath: imagePath,
       };
     },
     [vault.vault, vault.index, suggestions],
@@ -639,6 +652,66 @@ function App() {
     if (mode === "preview") setMode("live");
     setPendingVisit({ id: active.id, find: replace ? "replace" : "find" });
   }
+
+  const exportingPdfRef = useRef(false);
+  const exportActiveAsPdf = async () => {
+    if (exportingPdfRef.current) return;
+    const current = documents.stateRef.current.tabs.find(
+      (tab) => tab.id === documents.stateRef.current.activeId,
+    );
+    if (!current || !isNote(current) || !isTauri()) return;
+    exportingPdfRef.current = true;
+    try {
+      const status = await typstStatus();
+      if (!status.available) {
+        setMode("pdf");
+        return;
+      }
+      const folder = current.path
+        ? folderOf(current.path)
+        : (vault.vaultRef.current?.root ?? null);
+      const destination = await choosePdfExportPath(current.name, folder);
+      if (!destination) return;
+      const ctx = createContext(current);
+      const targets = await pdfExtractImages(current.content).catch(() =>
+        collectLocalImageTargets(current.content),
+      );
+      const resolvedImages: Record<string, string | null> = {};
+      for (const target of targets) {
+        resolvedImages[target] = ctx.resolveImagePath?.(target) ?? null;
+      }
+      const pdfSettings = readPdfSettings(current.content, {
+        pdfStyle: preferences.pdfStyle,
+        pdfPaper: preferences.pdfPaper,
+      });
+      const templatePath = pdfSettings.template
+        ? (ctx.resolveImagePath?.(pdfSettings.template) ?? pdfSettings.template)
+        : null;
+      const result = await exportPdf(destination, {
+        markdown: current.content,
+        fallbackTitle: withoutExtension(current.name),
+        defaults: {
+          style: preferences.pdfStyle,
+          paper: preferences.pdfPaper,
+        },
+        resolvedImages,
+        templatePath,
+      });
+      if (result.warnings.length > 0) {
+        const extra =
+          result.warnings.length > 1
+            ? ` (+${result.warnings.length - 1} more)`
+            : "";
+        setError(
+          `Exported “${baseName(destination)}” with notices: ${result.warnings[0]}${extra}`,
+        );
+      }
+    } catch (cause) {
+      setError(`Could not export PDF: ${getErrorMessage(cause)}`);
+    } finally {
+      exportingPdfRef.current = false;
+    }
+  };
 
   const commands: CommandEntry[] = [
     { id: "new", name: "Create new note", run: () => createNote() },
@@ -706,6 +779,12 @@ function App() {
       id: "save-as",
       name: "Save as…",
       run: () => void documents.save(true),
+    },
+    {
+      id: "export-pdf",
+      name: "Export as PDF…",
+      run: () => void exportActiveAsPdf(),
+      available: isTauri() && activeIsNote,
     },
     {
       id: "close-tab",
@@ -949,8 +1028,9 @@ function App() {
 
   useEffect(() => {
     if (!isTauri()) return;
-    const stop = listen<string>("menu-action", ({ payload }) =>
-      runFromRef.current("menu", payload),
+    const stop = getCurrentWindow().listen<string>(
+      "menu-action",
+      ({ payload }) => runFromRef.current("menu", payload),
     );
     stop.catch((cause) =>
       setError(`Native menus could not connect: ${getErrorMessage(cause)}`),
@@ -1059,6 +1139,71 @@ function App() {
   const onSelectHeading = useStable(({ line }: Heading) =>
     panesRef.current.get(documents.stateRef.current.activeId)?.reveal(line),
   );
+  const onExportPdf = useStable(() => run("export-pdf"));
+  const onInsertPageBreak = useStable(() => run("insert-page-break"));
+  const templateValueFor = (chosenPath: string, currentTab: NoteTab) => {
+    const noteFolder = currentTab.path ? folderOf(currentTab.path) : null;
+    if (noteFolder && isInside(noteFolder, chosenPath)) {
+      return chosenPath.slice(noteFolder.length + 1).replace(/\\/g, "/");
+    }
+    const root = vault.vaultRef.current?.root ?? null;
+    if (root && isInside(root, chosenPath)) {
+      return chosenPath.slice(root.length + 1).replace(/\\/g, "/");
+    }
+    return chosenPath;
+  };
+  const onCreatePdfTemplate = useStable(
+    (onSelected: (templateValue: string) => void) => {
+      void (async () => {
+        try {
+          const current = documents.stateRef.current.tabs.find(
+            (tab) => tab.id === documents.stateRef.current.activeId,
+          );
+          if (!current) return;
+          const folder = current.path
+            ? folderOf(current.path)
+            : (vault.vaultRef.current?.root ?? null);
+          const destination = await chooseNewPdfTemplatePath(folder);
+          if (!destination) return;
+          await createPdfTemplate(destination);
+          onSelected(templateValueFor(destination, current));
+          void vault.refresh();
+          await visit(destination, { newTab: true });
+        } catch (cause) {
+          setError(`Could not create template: ${getErrorMessage(cause)}`);
+        }
+      })();
+    },
+  );
+  const onChoosePdfTemplate = useStable(
+    (onSelected: (templateValue: string) => void) => {
+      void (async () => {
+        try {
+          const current = documents.stateRef.current.tabs.find(
+            (tab) => tab.id === documents.stateRef.current.activeId,
+          );
+          if (!current) return;
+          const folder = current.path
+            ? folderOf(current.path)
+            : (vault.vaultRef.current?.root ?? null);
+          const chosen = await choosePdfTemplatePath(folder);
+          if (!chosen) return;
+          onSelected(templateValueFor(chosen, current));
+        } catch (cause) {
+          setError(`Could not choose template: ${getErrorMessage(cause)}`);
+        }
+      })();
+    },
+  );
+  const onEditPdfTemplate = useStable((templateValue: string) => {
+    const current = documents.stateRef.current.tabs.find(
+      (tab) => tab.id === documents.stateRef.current.activeId,
+    );
+    if (!current) return;
+    const resolved =
+      createContext(current).resolveImagePath?.(templateValue) ?? templateValue;
+    void visit(resolved, { newTab: true });
+  });
 
   // --------------------------------------------------------------- Contents
 
@@ -1229,12 +1374,19 @@ function App() {
                   isDark={isDark}
                   fontSize={preferences.fontSize}
                   writingWidth={preferences.writingWidth}
+                  pdfStyle={preferences.pdfStyle}
+                  pdfPaper={preferences.pdfPaper}
                   createContext={createContext}
                   onChange={documents.edit}
                   onRename={documents.rename}
+                  onExportPdf={onExportPdf}
+                  onInsertPageBreak={onInsertPageBreak}
+                  onCreatePdfTemplate={onCreatePdfTemplate}
+                  onChoosePdfTemplate={onChoosePdfTemplate}
+                  onEditPdfTemplate={onEditPdfTemplate}
                 />
               ))}
-              {isPristine(active) && mode !== "preview" && (
+              {isPristine(active) && mode !== "preview" && mode !== "pdf" && (
                 <div className="start-hints">
                   {(["switcher", "open", "open-folder"] as const).map((id) => (
                     <button key={id} onClick={() => run(id)}>

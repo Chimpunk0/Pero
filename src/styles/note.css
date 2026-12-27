@@ -580,6 +580,24 @@ div.rendered-math {
 .cm-live-rendered-block hr {
   margin: 0.7em 0;
 }
+.cm-live-pagebreak {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0.9em 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cm-live-pagebreak::before,
+.cm-live-pagebreak::after {
+  content: "";
+  flex: 1 1 auto;
+  border-top: 1px dashed var(--border-strong);
+}
 .cm-live-properties {
   padding-bottom: 1.2em;
 }
